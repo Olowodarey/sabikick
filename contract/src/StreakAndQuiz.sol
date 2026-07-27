@@ -10,12 +10,20 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 
 /// @title StreakAndQuiz
 /// @notice Records daily quiz participation and manages on-chain streaks for
-///         SabiKick. Quiz answers and scores are graded off-chain; this
-///         contract only records that a user showed up (via an answer
-///         commitment hash) and manages the streak, its milestone rewards,
+///         SabiKick. Quiz answers and scores are graded entirely off-chain;
+///         the on-chain call is a pure participation stamp (no answer data)
+///         that lets this contract manage the streak, its milestone rewards,
 ///         streak recovery, and emergency-transfer settlement.
 /// @dev    Upgradeable via the UUPS proxy pattern. Uses classic inherited
 ///         storage plus a `__gap` for forward compatibility.
+/// @dev    TIME MODEL — one global UTC clock for all users. A "day" is the
+///         integer bucket `block.timestamp / 1 days`, i.e. a fixed 86_400-second
+///         window that rolls over at 00:00 UTC (= 01:00 WAT). It is NOT a
+///         per-user rolling 24h since last action. The day-counter is shared by
+///         everyone, but each user's streak/recovery state is keyed by address,
+///         so users never affect one another. All windows (streak, the 3-day
+///         recovery window, the 30-day recovery cap) are measured in these UTC
+///         day units.
 /// @dev Reentrancy protection uses OpenZeppelin's transient-storage guard
 ///      ({ReentrancyGuardTransient}), which is stateless (EIP-1153) and needs
 ///      no initializer, making it safe under the UUPS proxy pattern.
@@ -33,8 +41,12 @@ contract StreakAndQuiz is
 
     /// @notice Maximum number of free transfer vouchers a user may hold.
     uint256 public constant MAX_VOUCHERS = 4;
-    /// @notice Hard cap on the number of forfeited days that can be recovered.
+    /// @notice Hard cap on the number of forfeited days a single lapse can recover.
     uint256 public constant MAX_RECOVERABLE_DAYS = 10;
+    /// @notice Hard cap on total streak-days recovered within any 30-day window.
+    uint256 public constant MAX_RECOVERY_PER_30_DAYS = 10;
+    /// @notice Rolling look-back window (in days) over which the recovery cap applies.
+    uint256 public constant RECOVERY_LOOKBACK_DAYS = 30;
     /// @notice Hard cap on emergency transfers per gameweek per user.
     uint256 public constant MAX_EMERGENCY_PER_GAMEWEEK = 2;
 
@@ -68,10 +80,6 @@ contract StreakAndQuiz is
     mapping(address user => mapping(uint256 gameweek => uint256 used))
         public emergencyUsed;
 
-    /// @notice Answer-commitment hash recorded per user per day.
-    mapping(address user => mapping(uint256 day => bytes32 commitment))
-        public dailyCommitment;
-
     /// @notice cUSD token used for all payments.
     IERC20 public cusd;
     /// @notice Address that receives penalty and emergency-transfer payments.
@@ -87,8 +95,16 @@ contract StreakAndQuiz is
     /// @notice Optional trusted relayer that may submit check-ins for users.
     address public relayer;
 
+    /// @notice Per-user rolling log of recent streak recoveries, used to enforce
+    ///         the 30-day recovery cap. Each of the 10 slots packs one record as
+    ///         `(dayIndex << 8) | daysRecovered`; a zero slot is empty. Ten slots
+    ///         suffice because live records each restore >= 1 day and their sum is
+    ///         capped at MAX_RECOVERY_PER_30_DAYS (10).
+    mapping(address user => uint256[10] log) private recoveryLog;
+
     /// @dev Reserved storage to allow layout changes in future upgrades.
-    uint256[50] private __gap;
+    ///      Reduced from 50 to 49 to account for the `recoveryLog` mapping slot.
+    uint256[49] private __gap;
 
     // ---------------------------------------------------------------------
     // Events
@@ -115,6 +131,7 @@ contract StreakAndQuiz is
     error ZeroAddress();
     error NothingToRecover();
     error RecoveryWindowExpired();
+    error RecoveryMonthlyCapReached();
     error EmergencyLimitReached();
     error NotAuthorizedRelayer();
 
@@ -164,24 +181,23 @@ contract StreakAndQuiz is
     // Daily check-in / quiz submit
     // ---------------------------------------------------------------------
 
-    /// @notice Records the caller's participation for the current day.
-    /// @param answerCommitment Hash of the user's answers (never read on-chain).
-    function submitDailyQuiz(bytes32 answerCommitment) external {
-        _checkIn(msg.sender, answerCommitment);
+    /// @notice Stamps the caller's participation for the current day.
+    /// @dev    A pure attendance proof: the 5 quiz answers are submitted and
+    ///         graded entirely off-chain. This call carries no answer data — it
+    ///         only records that the user showed up, so the streak logic can run.
+    function submitDailyQuiz() external {
+        _checkIn(msg.sender);
     }
 
-    /// @notice Records participation on behalf of a user. Relayer-only.
+    /// @notice Stamps participation on behalf of a user. Relayer-only.
     /// @dev    Enables future gasless UX; the default path is users calling directly.
-    function submitDailyQuizFor(
-        address user,
-        bytes32 answerCommitment
-    ) external {
+    function submitDailyQuizFor(address user) external {
         if (msg.sender != relayer) revert NotAuthorizedRelayer();
-        _checkIn(user, answerCommitment);
+        _checkIn(user);
     }
 
     /// @dev Core check-in logic. Derives the day from the contract clock.
-    function _checkIn(address user, bytes32 answerCommitment) internal {
+    function _checkIn(address user) internal {
         uint256 today = block.timestamp / 1 days;
         UserData storage u = users[user];
 
@@ -209,7 +225,6 @@ contract StreakAndQuiz is
         if (u.currentStreak > u.longestStreak) {
             u.longestStreak = u.currentStreak;
         }
-        dailyCommitment[user][today] = answerCommitment;
 
         emit DailyCheckIn(user, u.currentStreak, today);
     }
@@ -225,11 +240,15 @@ contract StreakAndQuiz is
             u.shields += 1;
             emit MilestoneReached(user, MILESTONE_SHIELD);
         } else if (streak == MILESTONE_VOUCHERS) {
-            uint256 credited = u.vouchers + VOUCHERS_PER_MILESTONE;
+            // Grant up to VOUCHERS_PER_MILESTONE, but never above the 4 hold cap.
+            uint256 balanceBefore = u.vouchers;
+            uint256 credited = balanceBefore + VOUCHERS_PER_MILESTONE;
             if (credited > MAX_VOUCHERS) credited = MAX_VOUCHERS;
             u.vouchers = credited;
             emit MilestoneReached(user, MILESTONE_VOUCHERS);
-            emit VouchersGranted(user, VOUCHERS_PER_MILESTONE);
+            // Report the ACTUAL number added (may be < 2, or 0, when capped).
+            uint256 added = credited - balanceBefore;
+            if (added > 0) emit VouchersGranted(user, added);
         }
     }
 
@@ -237,22 +256,54 @@ contract StreakAndQuiz is
     // Streak recovery
     // ---------------------------------------------------------------------
 
-    /// @notice Restores up to `MAX_RECOVERABLE_DAYS` forfeited days for a fee.
+    /// @notice Restores forfeited streak-days for a fee. A single lapse can
+    ///         recover at most `MAX_RECOVERABLE_DAYS`, and the running total
+    ///         recovered within any trailing `RECOVERY_LOOKBACK_DAYS` (30) window
+    ///         can never exceed `MAX_RECOVERY_PER_30_DAYS` (10). If the remaining
+    ///         monthly budget is smaller than the forfeited amount, recovery is
+    ///         partial and the leftover forfeited days stay recoverable (while the
+    ///         lapse is still within `recoveryWindow`).
     /// @dev    Only allowed while the lapse is recent (within `recoveryWindow`).
     function recoverStreak() external nonReentrant {
         UserData storage u = users[msg.sender];
 
-        uint256 daysRestored = u.forfeitedDays;
-        if (daysRestored == 0) revert NothingToRecover();
+        uint256 requested = u.forfeitedDays;
+        if (requested == 0) revert NothingToRecover();
 
         uint256 today = block.timestamp / 1 days;
         if (today - u.lastForfeitDay > recoveryWindow) {
             revert RecoveryWindowExpired();
         }
 
+        // Sum days recovered in the trailing 30 days, expiring aged-out records
+        // and remembering a reusable slot for the new record.
+        uint256[10] storage log = recoveryLog[msg.sender];
+        uint256 liveSum;
+        uint256 freeSlot = type(uint256).max;
+        for (uint256 i = 0; i < 10; i++) {
+            uint256 entry = log[i];
+            uint256 amount = entry & 0xff;
+            uint256 day = entry >> 8;
+            if (amount != 0 && day + RECOVERY_LOOKBACK_DAYS > today) {
+                liveSum += amount;
+            } else {
+                if (entry != 0) log[i] = 0; // clear an aged-out record
+                if (freeSlot == type(uint256).max) freeSlot = i;
+            }
+        }
+        if (liveSum >= MAX_RECOVERY_PER_30_DAYS) {
+            revert RecoveryMonthlyCapReached();
+        }
+
+        // Grant as much as the monthly budget allows (partial if needed). A free
+        // slot is guaranteed: liveSum < 10 means fewer than 10 records are live.
+        uint256 allowed = MAX_RECOVERY_PER_30_DAYS - liveSum;
+        uint256 granted = requested < allowed ? requested : allowed;
+
         // Effects
-        u.forfeitedDays = 0;
-        u.currentStreak += daysRestored;
+        log[freeSlot] = (today << 8) | granted;
+        u.forfeitedDays = requested - granted;
+        u.currentStreak += granted;
         if (u.currentStreak > u.longestStreak) {
             u.longestStreak = u.currentStreak;
         }
@@ -262,7 +313,34 @@ contract StreakAndQuiz is
             cusd.safeTransferFrom(msg.sender, treasury, penaltyFee);
         }
 
-        emit StreakRecovered(msg.sender, daysRestored);
+        emit StreakRecovered(msg.sender, granted);
+    }
+
+    /// @notice Streak-days already recovered by `user` within the trailing 30 days.
+    function recoveryUsedInWindow(
+        address user
+    ) public view returns (uint256 liveSum) {
+        uint256 today = block.timestamp / 1 days;
+        uint256[10] storage log = recoveryLog[user];
+        for (uint256 i = 0; i < 10; i++) {
+            uint256 entry = log[i];
+            uint256 amount = entry & 0xff;
+            uint256 day = entry >> 8;
+            if (amount != 0 && day + RECOVERY_LOOKBACK_DAYS > today) {
+                liveSum += amount;
+            }
+        }
+    }
+
+    /// @notice Streak-days `user` can still recover within the trailing 30 days.
+    function recoveryRemainingInWindow(
+        address user
+    ) external view returns (uint256) {
+        uint256 used = recoveryUsedInWindow(user);
+        return
+            used >= MAX_RECOVERY_PER_30_DAYS
+                ? 0
+                : MAX_RECOVERY_PER_30_DAYS - used;
     }
 
     // ---------------------------------------------------------------------
