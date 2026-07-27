@@ -43,6 +43,8 @@ contract Upgrade is Script {
                 _networkName(),
                 ".txt"
             );
+            // Intentional: read the proxy address saved at deploy time.
+            // forge-lint: disable-next-line(unsafe-cheatcode)
             return vm.parseAddress(vm.readFile(path));
         }
     }

@@ -7,9 +7,9 @@ import {UUPSUpgradeable} from "@openzeppelin/contracts-upgradeable/proxy/utils/U
 import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
 
-import {StreakAndQuiz} from "../src/StreakAndQuiz.sol";
-import {MockERC20} from "./mocks/MockERC20.sol";
-import {StreakAndQuizV2} from "./mocks/StreakAndQuizV2.sol";
+import {StreakAndQuiz} from "../../src/StreakAndQuiz.sol";
+import {MockERC20} from "../mocks/MockERC20.sol";
+import {StreakAndQuizV2} from "../mocks/StreakAndQuizV2.sol";
 
 contract StreakAndQuizTest is Test {
     // Mirror of the contract events for vm.expectEmit.

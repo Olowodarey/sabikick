@@ -69,6 +69,8 @@ contract Deploy is Script {
     function _record(address proxy) internal {
         string memory network = _networkName();
         string memory path = string.concat("deployments/", network, ".txt");
+        // Intentional: persist the proxy address for later scripts/frontend.
+        // forge-lint: disable-next-line(unsafe-cheatcode)
         vm.writeFile(path, vm.toString(proxy));
         console.log("Proxy address written to:", path);
     }
