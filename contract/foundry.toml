@@ -19,15 +19,26 @@ ast = true
 build_info = true
 extra_output = ["storageLayout"]
 
+# Filesystem access for scripts. The OZ upgrades plugin reads compiled artifacts
+# from ./out; the deploy/upgrade scripts read & write recorded proxy addresses.
+fs_permissions = [
+    { access = "read", path = "./out" },
+    { access = "read-write", path = "./deployments" },
+]
+
 # Remappings are read from remappings.txt (kept separate for clarity).
 
 [rpc_endpoints]
 alfajores = "https://alfajores-forno.celo-testnet.org"
+celo_sepolia = "https://forno.celo-sepolia.celo-testnet.org"
 celo = "https://forno.celo.org"
 
 [etherscan]
-# Celoscan verification. Both networks read the same CELOSCAN_API_KEY from env.
+# Celoscan verification. Celoscan no longer issues its own keys — Etherscan V2
+# unified all family explorers under ONE key. Put a key from
+# https://etherscan.io/myapikey into CELOSCAN_API_KEY (name kept for continuity).
 alfajores = { key = "${CELOSCAN_API_KEY}", chain = 44787, url = "https://api-alfajores.celoscan.io/api" }
+celo_sepolia = { key = "${CELOSCAN_API_KEY}", chain = 11142220, url = "https://api-sepolia.celoscan.io/api" }
 celo = { key = "${CELOSCAN_API_KEY}", chain = 42220, url = "https://api.celoscan.io/api" }
 
 # See more config options https://github.com/foundry-rs/foundry/blob/master/crates/config/README.md#all-options

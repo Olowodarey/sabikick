@@ -7,20 +7,27 @@ export class QuizController {
   constructor(private readonly quiz: QuizService) {}
 
   /** Today's 5 questions (no answers). If `address` is passed, also reports
-   *  whether that wallet already submitted today. */
+   *  whether that wallet already submitted today and re-issues a fresh check-in
+   *  voucher for a prior eligible submission (so they can still stamp on-chain). */
   @Get('today')
-  today(@Query('address') address?: string) {
+  async today(@Query('address') address?: string) {
     const daily = this.quiz.getTodayQuiz();
-    const submitted = address ? this.quiz.hasSubmittedToday(address) : false;
+    const stored = address ? await this.quiz.getTodayResult(address) : undefined;
+    const result = stored
+      ? await this.quiz.attachVoucher(
+          { ...stored, alreadySubmitted: true },
+          address!,
+        )
+      : null;
     return {
       ...daily,
-      alreadySubmitted: submitted,
-      result: address ? (this.quiz.getTodayResult(address) ?? null) : null,
+      alreadySubmitted: !!stored,
+      result,
     };
   }
 
-  /** Submit answers for grading (off-chain). The on-chain streak stamp
-   *  (`submitDailyQuiz`) is sent separately by the client after this returns. */
+  /** Submit answers for grading (off-chain). Returns a signed check-in voucher
+   *  when eligible; the client passes it to submitDailyQuiz(day,deadline,sig). */
   @Post('submit')
   submit(@Body() dto: SubmitQuizDto) {
     return this.quiz.grade(dto);

@@ -18,7 +18,7 @@ const STATS: readonly Stat[] = [
   {
     big: "100%",
     title: "Transparent",
-    body: "Pools, payouts, streaks and fees live on-chain. The rules are code — nobody can bend them.",
+    body: "Prizes, payouts and streaks live on-chain. The rules are code — nobody can bend them.",
   },
 ];
 

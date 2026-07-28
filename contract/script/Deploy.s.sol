@@ -15,6 +15,9 @@ contract Deploy is Script {
     // Alfajores (chainid 44787) cUSD.
     address internal constant CUSD_ALFAJORES =
         0x874069Fa1Eb16D44d622F2e0Ca25eeA172369bC1;
+    // Celo Sepolia (chainid 11142220) USD stable (USDm — the rebranded cUSD).
+    address internal constant CUSD_CELO_SEPOLIA =
+        0xEF4d55D6dE8e8d73232827Cd1e9b2F2dBb45bC80;
     // Celo mainnet (chainid 42220) cUSD.
     address internal constant CUSD_CELO =
         0x765DE816845861e75A25fCA122bb6898B8B1282a;
@@ -60,6 +63,7 @@ contract Deploy is Script {
 
     function _cusdForChain() internal view returns (address) {
         if (block.chainid == 44787) return CUSD_ALFAJORES;
+        if (block.chainid == 11142220) return CUSD_CELO_SEPOLIA;
         if (block.chainid == 42220) return CUSD_CELO;
         revert("Deploy: unsupported chain, set cUSD explicitly");
     }
@@ -77,6 +81,7 @@ contract Deploy is Script {
 
     function _networkName() internal view returns (string memory) {
         if (block.chainid == 44787) return "alfajores";
+        if (block.chainid == 11142220) return "celo_sepolia";
         if (block.chainid == 42220) return "celo";
         return vm.toString(block.chainid);
     }

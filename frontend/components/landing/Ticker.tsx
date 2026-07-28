@@ -2,11 +2,11 @@ import { Fragment } from "react";
 
 const ITEMS: readonly { text: string; strong: string }[] = [
   { text: "Daily quiz ", strong: "7pm" },
-  { text: "Predict with ", strong: "confidence" },
+  { text: "Keep your ", strong: "streak alive" },
   { text: "7-pick fantasy ", strong: "5 start + 2 subs" },
   { text: "Winners paid ", strong: "instantly" },
   { text: "Beat your ", strong: "padi" },
-  { text: "From ", strong: "$0.10" },
+  { text: "Always ", strong: "free to play" },
   { text: "Skill, ", strong: "no be luck" },
 ];
 

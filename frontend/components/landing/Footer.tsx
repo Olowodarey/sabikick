@@ -6,7 +6,7 @@ export function Footer() {
       <div className="wrap foot-in">
         <Logo />
         <span>
-          Skill-based competition. Play responsibly. 18+ where paid pools apply.
+          Skill-based competition. Play responsibly. 18+ where cUSD features apply.
         </span>
         <span>© 2026 SabiKick · Built on Celo</span>
       </div>

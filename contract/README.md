@@ -11,7 +11,7 @@ plugin.
 | Contract | Status | Description |
 | --- | --- | --- |
 | [`StreakAndQuiz`](src/StreakAndQuiz.sol) | ✅ Phase 1 | Records daily quiz participation, manages streaks, milestone rewards, streak recovery, and emergency-transfer settlement. |
-| `PredictionPool` | 🔜 planned | Paid prediction pools. |
+| `ContestPool` | 🔜 planned | Sponsored prize pots for the free fantasy leaderboard: `fundPool` deposits, oracle-posted ranking, pull-payment claims. **No entry fees, no rake, 100% to winners.** |
 | `RewardsDistributor` | 🔜 planned | Reward payouts. |
 | `Badges` | 🔜 planned | Achievement NFTs. |
 
@@ -20,19 +20,28 @@ plugin.
 
 ### StreakAndQuiz — what's on-chain vs off-chain
 
-Quiz **answers and scores are graded off-chain**. The contract only records that
-a user *showed up* (via an answer-commitment hash) and manages the on-chain
-streak and its rewards:
+Quiz **answers and scores are graded entirely off-chain**. The on-chain call is
+a **pure participation stamp** — it carries no answer data at all — and manages
+the streak and its rewards:
 
-- **Daily check-in** — `submitDailyQuiz(bytes32 answerCommitment)`. Day index is
-  derived from the contract clock (`block.timestamp / 1 days`). One check-in per
-  day; consecutive days extend the streak, a gap resets it to 1.
+- **Daily check-in** — `submitDailyQuiz()`. After answering the 5 questions the
+  user clicks submit; this call just stamps attendance for the day. The proof of
+  participation is the `users[user].lastCheckInDay` slot plus the emitted
+  `DailyCheckIn(user, newStreak, day)` event. Day index is derived from the
+  contract clock (`block.timestamp / 1 days`). One check-in per day; consecutive
+  days extend the streak, a gap resets it to 1.
 - **Milestones** — day 7 emits a free paid-pool-entry milestone; day 14 grants a
   streak shield; day 30 credits 2 transfer vouchers (a user holds at most 4).
-- **Streak recovery** — `recoverStreak()` restores up to the last **10**
-  forfeited days for a cUSD penalty fee, only while the lapse is recent.
+- **Streak recovery** — `recoverStreak()` restores forfeited days for a cUSD
+  penalty fee, only while the lapse is recent. A single lapse recovers at most
+  **10** days, and the running total recovered within any **rolling 30-day
+  window** can never exceed **10** (enforced on-chain; recovery is partial when
+  the monthly budget is nearly spent). `recoveryRemainingInWindow(user)` reports
+  how many days are still buyable.
 - **Emergency transfer** — `useEmergencyTransfer()` spends a voucher if held,
-  else charges cUSD; capped at **2 per gameweek** per user.
+  else charges cUSD; capped at **2 per gameweek** per user. The fantasy app calls
+  this directly when a user transfers a player outside the transfer window — this
+  contract is the sole holder/settler of vouchers and the per-week cap.
 - **Admin** — owner-only config setters, `advanceGameweek()`, and an optional
   trusted relayer for future gasless check-ins.
 

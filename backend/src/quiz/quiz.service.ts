@@ -1,6 +1,9 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import type { Hex } from 'viem';
 import { QUIZ_BANK, QuizQuestion } from './quiz.data';
 import { SubmitQuizDto } from './dto/submit-quiz.dto';
+import { CheckInVoucher, StreakSignerService } from './streak-signer.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 /** Number of questions served per day. */
 const QUESTIONS_PER_DAY = 5;
@@ -36,12 +39,19 @@ export interface QuizResult {
   answers: GradedAnswer[];
   /** True when this was already submitted earlier today (idempotent replay). */
   alreadySubmitted: boolean;
+  /** True when all 5 were answered — the rule for earning the streak stamp. */
+  eligibleForStreak: boolean;
+  /** Signed check-in voucher to pass to submitDailyQuiz on-chain. Null if not
+   *  eligible or the signer isn't configured. */
+  checkIn: CheckInVoucher | null;
 }
 
 @Injectable()
 export class QuizService {
-  /** In-memory submissions: key `${address}:${day}` -> result. Swap for a DB later. */
-  private readonly submissions = new Map<string, QuizResult>();
+  constructor(
+    private readonly signer: StreakSignerService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   /** UTC day index — identical basis to the on-chain streak clock. */
   getDayIndex(now: number = Date.now()): number {
@@ -58,21 +68,79 @@ export class QuizService {
     };
   }
 
-  hasSubmittedToday(address: string): boolean {
-    return this.submissions.has(this.key(address, this.getDayIndex()));
+  async hasSubmittedToday(address: string): Promise<boolean> {
+    return (await this.getTodayResult(address)) !== undefined;
   }
 
-  getTodayResult(address: string): QuizResult | undefined {
-    return this.submissions.get(this.key(address, this.getDayIndex()));
+  async getTodayResult(address: string): Promise<QuizResult | undefined> {
+    const row = await this.prisma.quizSubmission.findUnique({
+      where: {
+        address_day: { address: address.toLowerCase(), day: this.getDayIndex() },
+      },
+    });
+    return row ? this.rowToResult(row) : undefined;
   }
 
-  /** Grades a submission off-chain and records it. Idempotent per address/day. */
-  grade(dto: SubmitQuizDto): QuizResult {
+  /** Cumulative quiz points earned by an address across all days. */
+  async getPoints(address: string): Promise<number> {
+    const agg = await this.prisma.quizSubmission.aggregate({
+      where: { address: address.toLowerCase() },
+      _sum: { score: true },
+    });
+    return agg._sum.score ?? 0;
+  }
+
+  /** Days this address has played (submitted). */
+  async getDaysPlayed(address: string): Promise<number> {
+    return this.prisma.quizSubmission.count({
+      where: { address: address.toLowerCase() },
+    });
+  }
+
+  /** Aggregate every player's quiz points + days played (for the leaderboard). */
+  async leaderboardEntries(): Promise<
+    { address: string; points: number; daysPlayed: number }[]
+  > {
+    const grouped = await this.prisma.quizSubmission.groupBy({
+      by: ['address'],
+      _sum: { score: true },
+      _count: { _all: true },
+    });
+    return grouped.map((g) => ({
+      address: g.address,
+      points: g._sum.score ?? 0,
+      daysPlayed: g._count._all,
+    }));
+  }
+
+  /** Returns a copy of `result` with a freshly-signed check-in voucher when the
+   *  player is eligible (answered all 5). Vouchers are short-lived, so we mint a
+   *  new one each time rather than persist a stale signature. */
+  async attachVoucher(
+    result: QuizResult,
+    address: string,
+  ): Promise<QuizResult> {
+    if (!result.eligibleForStreak) return { ...result, checkIn: null };
+    const checkIn = await this.signer.signCheckIn(
+      address as Hex,
+      result.day,
+    );
+    return { ...result, checkIn };
+  }
+
+  /** Grades a submission off-chain and records it. Idempotent per address/day.
+   *  Issues a signed check-in voucher when all 5 were answered. */
+  async grade(dto: SubmitQuizDto): Promise<QuizResult> {
     const day = this.getDayIndex();
-    const key = this.key(dto.address, day);
+    const address = dto.address.toLowerCase();
 
-    const existing = this.submissions.get(key);
-    if (existing) return { ...existing, alreadySubmitted: true };
+    const existing = await this.getTodayResult(address);
+    if (existing) {
+      return this.attachVoucher(
+        { ...existing, alreadySubmitted: true },
+        dto.address,
+      );
+    }
 
     const todays = this.pickForDay(day);
     const byId = new Map(todays.map((q) => [q.id, q]));
@@ -99,8 +167,9 @@ export class QuizService {
 
     const correct = graded.filter((g) => g.correct).length;
     const baseScore = correct * POINTS_PER_CORRECT;
-    const speedBonus =
-      correct > 0 ? this.speedBonus(dto.elapsedMs) : 0;
+    const speedBonus = correct > 0 ? this.speedBonus(dto.elapsedMs) : 0;
+    // Streak eligibility = a genuine attempt at all 5 (score doesn't matter).
+    const eligibleForStreak = graded.every((g) => g.yourChoice !== -1);
 
     const result: QuizResult = {
       day,
@@ -111,16 +180,65 @@ export class QuizService {
       score: baseScore + speedBonus,
       answers: graded,
       alreadySubmitted: false,
+      eligibleForStreak,
+      checkIn: null, // minted fresh on the way out (not persisted)
     };
 
-    this.submissions.set(key, result);
-    return result;
+    // Persist. `create` (not upsert) so a genuine race still keeps the first
+    // graded submission for the day; a duplicate just replays the stored one.
+    try {
+      await this.prisma.quizSubmission.create({
+        data: {
+          address,
+          day,
+          correct,
+          total: result.total,
+          baseScore,
+          speedBonus,
+          score: result.score,
+          eligibleForStreak,
+          answers: JSON.stringify(graded),
+        },
+      });
+    } catch {
+      const raced = await this.getTodayResult(address);
+      if (raced) {
+        return this.attachVoucher(
+          { ...raced, alreadySubmitted: true },
+          dto.address,
+        );
+      }
+      throw new BadRequestException('Could not record submission. Try again.');
+    }
+
+    return this.attachVoucher(result, dto.address);
   }
 
   // ---------------------------------------------------------------------
 
-  private key(address: string, day: number): string {
-    return `${address.toLowerCase()}:${day}`;
+  /** Reconstruct the API-shaped result from a stored row. */
+  private rowToResult(row: {
+    day: number;
+    correct: number;
+    total: number;
+    baseScore: number;
+    speedBonus: number;
+    score: number;
+    eligibleForStreak: boolean;
+    answers: string;
+  }): QuizResult {
+    return {
+      day: row.day,
+      correct: row.correct,
+      total: row.total,
+      baseScore: row.baseScore,
+      speedBonus: row.speedBonus,
+      score: row.score,
+      answers: JSON.parse(row.answers) as GradedAnswer[],
+      alreadySubmitted: false,
+      eligibleForStreak: row.eligibleForStreak,
+      checkIn: null,
+    };
   }
 
   private speedBonus(elapsedMs?: number): number {

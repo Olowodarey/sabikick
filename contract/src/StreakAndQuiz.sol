@@ -185,7 +185,7 @@ contract StreakAndQuiz is
     /// @dev    A pure attendance proof: the 5 quiz answers are submitted and
     ///         graded entirely off-chain. This call carries no answer data — it
     ///         only records that the user showed up, so the streak logic can run.
-    function submitDailyQuiz() external {
+    function submitDailyQuiz() external virtual {
         _checkIn(msg.sender);
     }
 

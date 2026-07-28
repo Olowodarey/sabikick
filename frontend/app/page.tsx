@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Nav } from "@/components/landing/Nav";
 import { Hero } from "@/components/landing/Hero";
 import { Ticker } from "@/components/landing/Ticker";
 import { Games } from "@/components/landing/Games";
@@ -12,13 +11,12 @@ import { Footer } from "@/components/landing/Footer";
 export const metadata: Metadata = {
   title: "SabiKick — You sabi ball? Prove am.",
   description:
-    "SabiKick is a daily skill-based football competition. Quiz, predictions and 7-pick fantasy. Compete with friends, win real money instantly. Free to play, from $0.10 to compete.",
+    "SabiKick is a daily skill-based football competition. Daily quiz, 7-pick fantasy and streaks. Compete with friends and win real cUSD from sponsor-funded prizes. Always free to play — no stakes, ever.",
 };
 
 export default function Home() {
   return (
     <>
-      <Nav />
       <Hero />
       <Ticker />
       <main>

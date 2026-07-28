@@ -13,16 +13,16 @@ const GAMES: readonly Game[] = [
     chip: "Free forever",
   },
   {
-    eyebrow: "MATCHDAY",
-    title: "Predictions",
-    body: "Predict 6 matches and rank them by confidence. It's judgement, not luck — the top 15–25% of the leaderboard share the pot, paid the second results land.",
-    chip: "Free league + $0.20 pools",
-  },
-  {
     eyebrow: "ALL WEEK",
     title: "7-pick fantasy",
-    body: "5 starters, 2 subs, one captain, one budget. Auto-subs rescue you if your player doesn't feature. Build your team in the time of one bus ride.",
-    chip: "Weekly reset, no stress",
+    body: "5 starters, 2 subs, one captain, one budget. Auto-subs rescue you if your player doesn't feature. Build your team in the time of one bus ride — free to play, win real cUSD from sponsored prizes.",
+    chip: "Free · sponsored prizes",
+  },
+  {
+    eyebrow: "DON'T BREAK IT",
+    title: "Daily streak",
+    body: "Show up every day and your streak grows — it feeds your rating and unlocks rewards at 7, 14 and 30 days. Miss a day? Pay a small fee or spend a shield to save it.",
+    chip: "Your consistency, on-chain",
   },
 ];
 
@@ -30,12 +30,13 @@ export function Games() {
   return (
     <section id="games" className="section">
       <div className="wrap">
-        <p className="sec-kicker">Three games, one leaderboard</p>
+        <p className="sec-kicker">Three ways to play, one leaderboard</p>
         <h2 className="sec-title display">Every day get reason to show up</h2>
         <p className="sec-sub">
-          Everything you play earns Fan Points into one season leaderboard, and
-          builds your permanent Football IQ rating. Quiz keeps you sharp daily,
-          predictions own the weekend, fantasy fills the days between.
+          Quiz, fantasy and streaks all feed one season leaderboard and build
+          your permanent Football IQ rating. Quiz keeps you sharp daily, streaks
+          reward showing up, and fantasy runs all week — every one of them free
+          to play.
         </p>
         <div className="games">
           {GAMES.map((game) => (

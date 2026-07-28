@@ -14,10 +14,10 @@ export function Hero() {
             <span className="volt">Prove am.</span>
           </h1>
           <p className="lead">
-            Daily quiz. Match predictions. 7-pick fantasy. Compete against your
+            Daily quiz. 7-pick fantasy. Daily streaks. Compete against your
             friends — <strong>not against a bookie</strong> — and winners get
-            paid instantly in stablecoins. Free to play. From{" "}
-            <strong>$0.10</strong> to compete.
+            paid instantly in stablecoins. <strong>Always free to play</strong>{" "}
+            — no stakes, ever. Prizes are sponsor-funded.
           </p>
           <div className="hero-ctas">
             <a className="btn" href="#waitlist">

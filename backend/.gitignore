@@ -46,6 +46,12 @@ lerna-debug.log*
 .temp
 .tmp
 
+# Prisma local SQLite database
+prisma/dev.db
+prisma/dev.db-journal
+*.db
+*.db-journal
+
 # Runtime data
 pids
 *.pid

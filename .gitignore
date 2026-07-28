@@ -38,3 +38,14 @@ pnpm-debug.log*
 # Misc
 .cache/
 *.tsbuildinfo
+
+# Documentation (private)
+claude.md
+CLAUDE.md
+**/claude.md
+**/CLAUDE.md
+business-model.md
+business_model.md
+BUSINESS_MODEL.md
+SabiKick_Business_Model.docx
+*.docx

@@ -8,7 +8,7 @@ const BETTING: readonly string[] = [
 const SABIKICK: readonly string[] = [
   "You play against other fans — best knowledge wins",
   "Instant payouts by smart contract, no middleman",
-  "Play free, or compete from $0.10",
+  "Always free — you never stake a cent to compete",
   "Skill across a full slate decides the leaderboard",
 ];
 
@@ -17,12 +17,12 @@ export function FairPlay() {
     <section className="vs section" id="fair">
       <div className="wrap">
         <p className="sec-kicker">Skill game, not betting</p>
-        <h2 className="sec-title display">The pot belongs to the players</h2>
+        <h2 className="sec-title display">No stakes. Real prizes.</h2>
         <p className="sec-sub">
-          Betting apps profit when you lose. SabiKick is peer-to-peer:
-          everybody&apos;s entry goes into one pot, a small transparent fee keeps
-          the lights on, and the smart contract pays the best players
-          automatically. Nobody can hold your money.
+          Betting apps profit when you lose. SabiKick never takes a stake: every
+          game is free to enter, prizes are funded by sponsors, and the smart
+          contract pays the best players automatically. Nobody can hold your
+          money — and there&apos;s nothing to lose.
         </p>
         <div className="vs-grid">
           <div className="vs-col bad">

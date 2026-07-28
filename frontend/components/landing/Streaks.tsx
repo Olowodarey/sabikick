@@ -11,7 +11,7 @@ const RUNGS: readonly Rung[] = [
     day: "Day 7",
     body: (
       <>
-        <strong>Free entry</strong> into a paid prediction pool
+        <strong>Entry</strong> into the weekly sponsored prize pool
       </>
     ),
   },

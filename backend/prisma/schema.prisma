@@ -1,0 +1,43 @@
+// SabiKick backend — Prisma schema.
+// SQLite for local dev (a single dev.db file). Swap `provider` to "postgresql"
+// and point DATABASE_URL at Neon/Postgres for hosted/production — the models
+// below are engine-agnostic.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// Off-chain player profile. Keyed by lowercased wallet address.
+/// `usernameLower` enforces case-insensitive uniqueness while `username`
+/// preserves the display casing the player chose.
+model Profile {
+  address       String    @id
+  username      String?
+  usernameLower String?   @unique
+  joinedAt      DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+/// One graded daily-quiz submission, one row per (address, UTC day).
+/// `answers` is the JSON-encoded GradedAnswer[] (SQLite has no JSON column).
+model QuizSubmission {
+  address           String
+  day               Int
+  correct           Int
+  total             Int
+  baseScore         Int
+  speedBonus        Int
+  score             Int
+  eligibleForStreak Boolean
+  answers           String
+  createdAt         DateTime @default(now())
+
+  @@id([address, day])
+  @@index([address])
+}

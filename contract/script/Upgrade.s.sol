@@ -4,34 +4,36 @@ pragma solidity 0.8.28;
 import {Script} from "forge-std/Script.sol";
 import {console} from "forge-std/console.sol";
 import {Upgrades} from "openzeppelin-foundry-upgrades/Upgrades.sol";
+import {StreakAndQuizV2} from "../src/StreakAndQuizV2.sol";
 
-/// @notice Upgrades an existing StreakAndQuiz proxy to a new implementation.
-///         The plugin validates storage-layout compatibility before upgrading.
-///
-/// The new implementation contract must carry the
-/// `/// @custom:oz-upgrades-from StreakAndQuiz` annotation (see the V2 example
-/// in test/mocks/StreakAndQuizV2.sol).
+/// @notice Upgrades the deployed StreakAndQuiz proxy to StreakAndQuizV2
+///         (signature-gated check-ins). The plugin validates storage-layout
+///         compatibility before upgrading, and `initializeV2` runs atomically to
+///         set up the EIP-712 domain + the backend `quizSigner`.
 ///
 /// Usage:
-///   PROXY_ADDRESS=0x... \
-///   forge script script/Upgrade.s.sol --rpc-url alfajores --broadcast
+///   QUIZ_SIGNER_ADDRESS=0x... PROXY_ADDRESS=0x... \
+///   forge script script/Upgrade.s.sol --rpc-url celo_sepolia --broadcast
 ///
 /// If PROXY_ADDRESS is unset it falls back to deployments/<network>.txt.
 contract Upgrade is Script {
-    // Change this to the new implementation's artifact name, e.g.
-    // "StreakAndQuizV2.sol".
     string internal constant NEW_IMPL = "StreakAndQuizV2.sol";
 
     function run() external {
         uint256 pk = vm.envUint("PRIVATE_KEY");
         address proxy = _proxyAddress();
+        address quizSigner = vm.envAddress("QUIZ_SIGNER_ADDRESS");
 
         vm.startBroadcast(pk);
-        Upgrades.upgradeProxy(proxy, NEW_IMPL, "");
+        Upgrades.upgradeProxy(
+            proxy,
+            NEW_IMPL,
+            abi.encodeCall(StreakAndQuizV2.initializeV2, (quizSigner))
+        );
         vm.stopBroadcast();
 
-        console.log("Upgraded proxy:", proxy);
-        console.log("  new implementation artifact:", NEW_IMPL);
+        console.log("Upgraded proxy to V2:", proxy);
+        console.log("  quizSigner:", quizSigner);
     }
 
     function _proxyAddress() internal view returns (address) {
@@ -51,6 +53,7 @@ contract Upgrade is Script {
 
     function _networkName() internal view returns (string memory) {
         if (block.chainid == 44787) return "alfajores";
+        if (block.chainid == 11142220) return "celo_sepolia";
         if (block.chainid == 42220) return "celo";
         return vm.toString(block.chainid);
     }
