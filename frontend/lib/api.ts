@@ -418,6 +418,133 @@ export async function fetchRoomLeaderboard(
   return res.json();
 }
 
+// ---- Rivals (1v1 head-to-head) ---------------------------------------
+
+export interface RivalResult {
+  challengerScore: number;
+  opponentScore: number;
+  winner: 'challenger' | 'opponent' | 'draw';
+}
+
+export interface RivalChallengeRow {
+  id: string;
+  challenger: string;
+  opponent: string;
+  challengerName: string | null;
+  opponentName: string | null;
+  gameweek: number;
+  format: 'FIVE_ASIDE' | 'CLASSIC';
+  status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'CANCELLED';
+  parentId: string | null;
+  result: RivalResult | null;
+  createdAt: number;
+}
+
+/** Challenger issues a signed 1v1 challenge. */
+export async function createRivalChallenge(
+  sign: Signer,
+  body: {
+    challenger: string;
+    opponent: string;
+    gameweek: number;
+    format: string;
+    parentId?: string;
+  },
+): Promise<RivalChallengeRow> {
+  const message = await roomChallenge('/rivals/challenge/create', body);
+  const signature = await sign(message);
+  return roomPost('/rivals', { ...body, signature });
+}
+
+type RivalAction = 'accept' | 'decline' | 'cancel';
+
+async function respondToRival(
+  sign: Signer,
+  id: string,
+  address: string,
+  action: RivalAction,
+): Promise<RivalChallengeRow> {
+  const message = await roomChallenge(`/rivals/${id}/challenge/${action}`, { address });
+  const signature = await sign(message);
+  return roomPost(`/rivals/${id}/${action}`, { address, signature });
+}
+
+export const acceptRival = (sign: Signer, id: string, address: string) =>
+  respondToRival(sign, id, address, 'accept');
+export const declineRival = (sign: Signer, id: string, address: string) =>
+  respondToRival(sign, id, address, 'decline');
+export const cancelRival = (sign: Signer, id: string, address: string) =>
+  respondToRival(sign, id, address, 'cancel');
+
+/** Every challenge the wallet is part of (either side), newest first. */
+export async function fetchMyRivals(address: string): Promise<RivalChallengeRow[]> {
+  const res = await fetch(`${BASE}/rivals?address=${address}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`rivals failed: ${res.status}`);
+  return res.json();
+}
+
+// ---- Season Pass ------------------------------------------------------
+
+export type PassRewardType =
+  | 'BADGE'
+  | 'BUDGET_BOOST_VOUCHER'
+  | 'CHIP'
+  | 'TOURNAMENT_TICKET'
+  | 'COSMETIC';
+
+export interface PassTier {
+  tier: number;
+  xpRequired: number;
+  reward: { type: PassRewardType; label: string };
+  unlocked: boolean;
+}
+
+export interface SeasonInfo {
+  id: string;
+  name: string;
+  startsAt: number;
+  endsAt: number;
+  live: boolean;
+}
+
+export interface PassProgress {
+  season: SeasonInfo | null;
+  xp: number;
+  breakdown: { quiz: number; fantasy: number; rivals: number };
+  tier: number;
+  xpIntoTier: number;
+  xpForTier: number;
+  nextTierXp: number | null;
+  tiers: PassTier[];
+}
+
+export async function fetchSeasonProgress(address: string): Promise<PassProgress> {
+  const res = await fetch(`${BASE}/season/progress/${address}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`season progress failed: ${res.status}`);
+  return res.json();
+}
+
+export async function fetchActiveSeason(): Promise<Omit<SeasonInfo, 'live'> | null> {
+  const res = await fetch(`${BASE}/season/active`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`season active failed: ${res.status}`);
+  return res.json();
+}
+
+/** Admin: set the active season window (gated by the backend admin key). */
+export async function createSeason(
+  adminKey: string,
+  body: { name: string; startsAt: string; endsAt: string },
+): Promise<SeasonInfo> {
+  const res = await fetch(`${BASE}/season`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(errMsg(data));
+  return data;
+}
+
 function errMsg(data: unknown): string {
   const d = data as { message?: unknown; errors?: unknown };
   if (Array.isArray(d?.errors)) return String(d.errors[0]);

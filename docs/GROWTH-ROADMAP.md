@@ -66,21 +66,28 @@ The gaps below turn these pieces into **loops** players can't put down.
 
 ---
 
-## Priority 2 — Rivals as a true battle loop
+## Priority 2 — Rivals as a true battle loop (P2.1/P2.2 shipped ✅)
 
-- [ ] **P2.1 — "Challenge" action on Rivals**
+- [x] **P2.1 — "Challenge" action on Rivals** — DONE
   - **Why:** Today Rivals only *compares* two already-saved squads. Football lovers
-    want to *call someone out and back it*. A challenge → invite → (optional cUSD
-    stake) → auto-settled H2H is the craved loop.
-  - **Builds on:** `frontend/app/rivals/page.tsx`, rooms invite pattern
-    (`backend/src/rooms`), gameweek scores endpoint.
-  - **Scope:** Challenge record (backend), invite/accept (reuse rooms signing pattern),
-    settle H2H when gameweek scores land.
-  - **Effort:** L (backend + optional contract for stakes)
+    want to *call someone out and back it*. A challenge → accept → auto-settled H2H
+    is the craved loop.
+  - **Shipped:** New backend `rivals` module (`backend/src/rivals`) — signed
+    challenge → accept / decline / cancel, all wallet-signature gated (same pattern
+    as friend leagues). Outcomes reuse the fantasy scoring engine (no separate
+    scorekeeping) and settle automatically once the gameweek's results land.
+    `GET /rivals?address=` returns every challenge you're in with live results.
+    Frontend `/rivals` now has a **"Your battles"** section (incoming / sent /
+    accepted) with Accept · Decline · Cancel, plus the scout-and-**⚔️ Challenge**
+    flow on top of the existing compare tool.
+  - **Deferred within scope:** optional **cUSD stake** on a challenge — needs an
+    escrow contract path, so left out (challenges are free/bragging-rights for now).
 
-- [ ] **P2.2 — Rematch button**
+- [x] **P2.2 — Rematch button** — DONE
   - **Why:** Single easiest retention add to any 1v1 game — re-enters the loop instantly.
-  - **Effort:** S (after P2.1)
+  - **Shipped:** 🔁 Rematch on every accepted battle — issues a fresh signed
+    challenge to the same rival for the **next** gameweek (`parentId` links the
+    lineage), so it never clashes with the current matchup.
 
 - [ ] **P2.3 — Rivals win-streak + H2H leaderboard**
   - **Why:** Loss aversion again — "Rivals win streak: 3 🔥" makes people protect a record.
@@ -93,15 +100,68 @@ The gaps below turn these pieces into **loops** players can't put down.
 
 ---
 
-## Priority 3 — Season Pass (biggest retention lever)
+## Priority 3 — Season Pass (biggest retention lever) — P3.1 shipped ✅
 
-- [ ] **P3.1 — Season Pass / "Season Ticket" (free + premium track)**
-  - **Why:** Highest-leverage retention addition. Battle passes hook via commitment
-    bias + FOMO — once a user is 60% through, they push (and often pay) to finish.
-    Reward **engagement** (quizzes, tournaments, Rivals wins), not just spend.
-  - **Rewards:** budget-boost vouchers, free chips, cosmetic club badges/frames.
-  - **Ethical rule:** premium track = cosmetic/convenience only, **never pay-to-win**.
-  - **Builds on:** streak/quiz points, tournament participation, Rivals results.
+### ⭐ Reward-system model (decided — applies to P3 + leaderboards)
+
+Two **separate** reward systems that layer, never overlap:
+
+- **Season Pass** = personal progression. *Everyone who plays* climbs tiers. Rewards
+  consistency. (This is P3.1.)
+- **Leaderboards** = competitive ranking. *Only the top N* win. Rewards being best.
+
+**Scoring split (decided):**
+- **Competitive score = fantasy points ONLY.** Monthly + season leaderboards rank
+  pure squad skill — no quiz points in the competitive score.
+- **Quiz + streak = the "training ground"** — they earn you *tools* (budget boost,
+  chips, Pass XP), not rank. So quiz isn't useless; it makes you stronger for battle.
+- Flow: **play daily → earn tools → win with tools → climb the leaderboard.**
+- **Season length is admin-defined** (admin sets start/end).
+- **Leaderboard prizes = on-chain cUSD**, and can **reuse `TournamentPool`** settlement
+  (a monthly board is just a pool whose ranking = the month's fantasy leaderboard).
+
+- [x] **P3.1 — Season Pass** — DONE
+  - **Shipped (backend `season` module):** admin-set season window (`POST /season`,
+    admin-key gated); `GET /season/progress/:address` derives **Pass XP on-read** from
+    existing activity in the window — quiz score + fantasy squads submitted + accepted
+    Rivals — so there's no XP ledger to maintain. 30-tier ladder (`season-pass.ts`) with
+    milestone rewards (boost/chip/ticket vouchers) + per-tier badges.
+  - **Shipped (frontend):** `/season` Pass page — tier + XP progress bar, XP-by-source
+    cards (deep-linked to quiz/fantasy/rivals), full reward ladder with unlocked/locked
+    state, and a "how it works" explainer. "Season" added to the navbar. Admin page gets
+    a **Season Pass window** card to set start/end.
+  - **Deferred within scope:** *redeeming* boost/chip vouchers in-app (see P3.2 — needs
+    a contract change) and the **premium track** — the free track ships first. Progress
+    visualization (the actual retention hook) is fully working.
+
+- [ ] **P3.2 — 🔴 CONTRACT WORK: redeem Pass boost/chip vouchers on-chain** ⚠️ DON'T SKIP
+  - **Why:** The Season Pass currently *shows* unlocked rewards but can't grant them.
+    Redeeming a "Free +5% Budget Boost" voucher must move the on-chain boost WITHOUT the
+    user paying USDm — so the contract needs a new authorized, admin-signed grant path.
+  - **Contract change (StreakAndQuizV… → new Vx, upgrade-safe):**
+    - Add e.g. `grantBudgetBoost(address user, uint256 steps, uint256 deadline, bytes sig)`
+      that raises the user's boost bps by `steps × 5%` **with no payment**, gated by a
+      trusted-signer signature (reuse the **same signed-voucher pattern as
+      `submitDailyQuiz`** — quiz signer key). This keeps grants authorized off-chain by
+      the backend but executed/verified on-chain, so it can't be forged.
+    - Respect the existing **+15% cap** (a granted boost must not exceed it).
+    - Consider a per-voucher nonce / used-voucher mapping so a voucher can't be replayed.
+  - **Backend:** a `POST /season/redeem` that verifies the wallet owns the unlocked tier,
+    marks the voucher spent (new `pass_redemptions` table), and returns the **signed
+    voucher** (day/deadline/sig) the frontend submits to the contract — mirrors the quiz
+    check-in voucher flow (`CheckInVoucher`).
+  - **Frontend:** a "Redeem" button on unlocked tiers in `/season` → sign & send the tx.
+  - **Chips:** chip vouchers are off-chain today (chips are played, not bought), so a chip
+    voucher can be granted purely off-chain — only the **budget-boost** voucher needs the
+    contract change above.
+  - **Follow the memory rule:** keep old StreakAndQuiz V1/V2/V3 `.sol` files; add a new Vx
+    that inherits them (OZ upgrade-safety). See `[[keep-upgrade-version-files]]`.
+  - **Effort:** M–L (contract + upgrade script + backend voucher + UI)
+
+- [ ] **P3.3 — Monthly + Season fantasy leaderboards (NEXT)**
+  - **Why:** the competitive half of the model above. Rank by fantasy points; reset
+    monthly inside the admin season; pay top N in cUSD via `TournamentPool`.
+  - **Builds on:** `season` module (windows), `FantasyService` scoring, `TournamentPool`.
   - **Effort:** L
 
 - [ ] **P3.2 — Cosmetic club badges / profile frames**

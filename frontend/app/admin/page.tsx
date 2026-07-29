@@ -18,6 +18,7 @@ import {
   type PoolView,
 } from '@/lib/tournament';
 import { useIsAdmin } from '@/lib/admin';
+import { createSeason, fetchActiveSeason } from '@/lib/api';
 
 export default function AdminPage() {
   const { address, isConnected, chainId } = useAccount();
@@ -155,6 +156,8 @@ export default function AdminPage() {
                 creating or cancelling will revert.
               </p>
             )}
+
+            <SeasonAdminCard />
 
             {/* Create pool */}
             <section className="mb-8 rounded-xl border border-line bg-navy2 p-5">
@@ -294,6 +297,75 @@ function PoolRow({
       )}
       {error && <Note tone="err">{parseErr(error)}</Note>}
     </div>
+  );
+}
+
+/** Admin: define the active Season window (drives the Season Pass). Gated by the
+ *  backend admin key — separate from the on-chain owner used for pools. */
+function SeasonAdminCard() {
+  const [name, setName] = useState('');
+  const [startsAt, setStartsAt] = useState('');
+  const [endsAt, setEndsAt] = useState('');
+  const [adminKey, setAdminKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [current, setCurrent] = useState<string | null>(null);
+
+  const loadCurrent = () => {
+    fetchActiveSeason()
+      .then((s) =>
+        setCurrent(
+          s ? `${s.name} · ${new Date(s.startsAt).toLocaleDateString()} → ${new Date(s.endsAt).toLocaleDateString()}` : null,
+        ),
+      )
+      .catch(() => setCurrent(null));
+  };
+  useEffect(() => { loadCurrent(); }, []);
+
+  async function submit() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      if (!name.trim() || !startsAt || !endsAt) throw new Error('Fill name, start and end.');
+      const s = await createSeason(adminKey.trim(), {
+        name: name.trim(),
+        startsAt: new Date(startsAt).toISOString(),
+        endsAt: new Date(endsAt).toISOString(),
+      });
+      setMsg({ tone: 'ok', text: `Season “${s.name}” is now active.` });
+      loadCurrent();
+    } catch (e) {
+      setMsg({ tone: 'err', text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="mb-8 rounded-xl border border-line bg-navy2 p-5">
+      <h2 className="mb-1 font-semibold">Season Pass window</h2>
+      <p className="mb-4 text-xs text-muted">
+        Active season: <span className="text-ice">{current ?? 'none set'}</span>. Setting a new one deactivates the old.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Season name">
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Season 1" className="w-full rounded-md border border-line bg-navy px-3 py-2 text-sm outline-none focus:border-volt" />
+        </Field>
+        <Field label="Admin key">
+          <input type="password" value={adminKey} onChange={(e) => setAdminKey(e.target.value)} placeholder="x-admin-key" className="w-full rounded-md border border-line bg-navy px-3 py-2 text-sm outline-none focus:border-volt" />
+        </Field>
+        <Field label="Starts">
+          <input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} className="w-full rounded-md border border-line bg-navy px-3 py-2 text-sm outline-none focus:border-volt" />
+        </Field>
+        <Field label="Ends">
+          <input type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} className="w-full rounded-md border border-line bg-navy px-3 py-2 text-sm outline-none focus:border-volt" />
+        </Field>
+      </div>
+      <button onClick={submit} disabled={busy} className="btn mt-4 disabled:opacity-40">
+        {busy ? 'Saving…' : 'Set active season'}
+      </button>
+      {msg && <Note tone={msg.tone}>{msg.text}</Note>}
+    </section>
   );
 }
 

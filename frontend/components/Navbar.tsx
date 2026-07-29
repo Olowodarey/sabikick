@@ -12,6 +12,7 @@ const LINKS: { href: string; label: string; adminOnly?: boolean }[] = [
   { href: '/play', label: 'Play' },
   { href: '/fantasy', label: 'Pick Squad' },
   { href: '/store', label: 'Shop' },
+  { href: '/season', label: 'Season' },
   { href: '/tournaments', label: 'Tournaments' },
   { href: '/rivals', label: 'Rivals' },
   { href: '/rooms', label: 'Leagues' },
