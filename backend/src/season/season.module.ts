@@ -15,5 +15,6 @@ import { RivalChallenge } from '../rivals/entities/rival-challenge.entity';
   ],
   controllers: [SeasonController],
   providers: [SeasonService],
+  exports: [SeasonService],
 })
 export class SeasonModule {}

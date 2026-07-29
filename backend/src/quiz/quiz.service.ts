@@ -6,6 +6,18 @@ import { QUIZ_BANK, QuizQuestion } from './quiz.data';
 import { SubmitQuizDto } from './dto/submit-quiz.dto';
 import { CheckInVoucher, StreakSignerService } from './streak-signer.service';
 import { QuizSubmission } from './quiz-submission.entity';
+import { StreakFreeze } from './streak-freeze.entity';
+import {
+  SHOW_UP_MILESTONES,
+  WIN_MILESTONES,
+  WIN_RATIO,
+  activeStreak,
+  freezeTokensEarned,
+  isWin,
+  longestStreak,
+  nextFreezableDay,
+  type StreakMilestone,
+} from './quiz-rewards';
 
 /** Number of questions served per day. */
 const QUESTIONS_PER_DAY = 5;
@@ -48,12 +60,31 @@ export interface QuizResult {
   checkIn: CheckInVoucher | null;
 }
 
+export interface StreaksView {
+  showUp: {
+    current: number;
+    best: number;
+    playedToday: boolean;
+    milestones: StreakMilestone[];
+    freeze: { tokens: number; earned: number; used: number; canFreeze: boolean };
+  };
+  win: {
+    current: number;
+    best: number;
+    wonToday: boolean;
+    winRatio: number;
+    milestones: StreakMilestone[];
+  };
+}
+
 @Injectable()
 export class QuizService {
   constructor(
     private readonly signer: StreakSignerService,
     @InjectRepository(QuizSubmission)
     private readonly submissions: Repository<QuizSubmission>,
+    @InjectRepository(StreakFreeze)
+    private readonly freezes: Repository<StreakFreeze>,
   ) {}
 
   /** UTC day index — identical basis to the on-chain streak clock. */
@@ -97,6 +128,95 @@ export class QuizService {
     return this.submissions.count({
       where: { address: address.toLowerCase() },
     });
+  }
+
+  /**
+   * The two daily-reward tracks for a wallet:
+   *  - `showUp`: attendance streak (any attempt counts) — off-chain mirror of
+   *    the on-chain streak, with the consistency ladder;
+   *  - `win`: performance streak (only days you aced the quiz) — the mastery
+   *    ladder. `wonToday` drives today's 🎯 celebration.
+   */
+  async getStreaks(address: string): Promise<StreaksView> {
+    const addr = address.toLowerCase();
+    const [rows, frozen] = await Promise.all([
+      this.submissions.find({ where: { address: addr }, order: { day: 'ASC' } }),
+      this.freezes.find({ where: { address: addr } }),
+    ]);
+    return this.buildStreaks(rows, frozen, this.getDayIndex());
+  }
+
+  /**
+   * Spend a freeze token to shield the missed day currently threatening the
+   * show-up streak. Idempotent-ish: fails if nothing is shieldable or no token
+   * is available. Returns the refreshed streaks.
+   */
+  async applyFreeze(address: string): Promise<StreaksView> {
+    const addr = address.toLowerCase();
+    const [rows, frozen] = await Promise.all([
+      this.submissions.find({ where: { address: addr }, order: { day: 'ASC' } }),
+      this.freezes.find({ where: { address: addr } }),
+    ]);
+    const today = this.getDayIndex();
+
+    const covered = [...rows.map((r) => r.day), ...frozen.map((f) => f.day)];
+    const day = nextFreezableDay(covered, today);
+    if (day === null) {
+      throw new BadRequestException('No streak to freeze right now.');
+    }
+    const earned = freezeTokensEarned(longestStreak(covered));
+    if (earned - frozen.length <= 0) {
+      throw new BadRequestException('No freeze tokens available.');
+    }
+
+    try {
+      await this.freezes.insert({ address: addr, day });
+    } catch {
+      // Someone raced us to the same day — just return the current picture.
+    }
+    const refreshed = await this.freezes.find({ where: { address: addr } });
+    return this.buildStreaks(rows, refreshed, today);
+  }
+
+  private buildStreaks(
+    rows: QuizSubmission[],
+    frozen: StreakFreeze[],
+    today: number,
+  ): StreaksView {
+    const playedDays = rows.map((r) => r.day);
+    const frozenDays = frozen.map((f) => f.day);
+    // The show-up streak counts a day covered if it was played OR frozen.
+    const coveredDays = [...playedDays, ...frozenDays];
+    const winDays = rows.filter((r) => isWin(r.correct, r.total)).map((r) => r.day);
+    const todayRow = rows.find((r) => r.day === today);
+
+    const bestShowUp = longestStreak(coveredDays);
+    const earned = freezeTokensEarned(bestShowUp);
+    const used = frozenDays.length;
+    const freezableDay = nextFreezableDay(coveredDays, today);
+    const available = Math.max(0, earned - used);
+
+    return {
+      showUp: {
+        current: activeStreak(coveredDays, today),
+        best: bestShowUp,
+        playedToday: !!todayRow,
+        milestones: SHOW_UP_MILESTONES,
+        freeze: {
+          tokens: available,
+          earned,
+          used,
+          canFreeze: available > 0 && freezableDay !== null,
+        },
+      },
+      win: {
+        current: activeStreak(winDays, today),
+        best: longestStreak(winDays),
+        wonToday: !!todayRow && isWin(todayRow.correct, todayRow.total),
+        winRatio: WIN_RATIO,
+        milestones: WIN_MILESTONES,
+      },
+    };
   }
 
   /** Aggregate every player's quiz points + days played (for the leaderboard). */

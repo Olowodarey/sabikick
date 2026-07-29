@@ -89,6 +89,12 @@ export class FantasyStoreService {
     return row?.deadline ?? null;
   }
 
+  /** Every gameweek deadline — used to place gameweeks into month/season windows. */
+  async listDeadlines(): Promise<{ gameweek: number; deadline: Date }[]> {
+    const rows = await this.deadlines.find({ order: { gameweek: 'ASC' } });
+    return rows.map((r) => ({ gameweek: r.gameweek, deadline: r.deadline }));
+  }
+
   // --- Entries --------------------------------------------------------
 
   async upsertEntry(

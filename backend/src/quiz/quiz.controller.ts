@@ -1,10 +1,29 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { IsEthereumAddress } from 'class-validator';
 import { QuizService } from './quiz.service';
 import { SubmitQuizDto } from './dto/submit-quiz.dto';
+
+class FreezeDto {
+  @IsEthereumAddress()
+  address!: string;
+}
 
 @Controller('quiz')
 export class QuizController {
   constructor(private readonly quiz: QuizService) {}
+
+  /** The two daily-reward tracks (show-up streak + win streak) for a wallet. */
+  @Get('streaks/:address')
+  streaks(@Param('address') address: string) {
+    return this.quiz.getStreaks(address);
+  }
+
+  /** Spend a freeze token to shield the missed day threatening the show-up
+   *  streak. Returns the refreshed streaks. */
+  @Post('freeze')
+  freeze(@Body() dto: FreezeDto) {
+    return this.quiz.applyFreeze(dto.address);
+  }
 
   /** Today's 5 questions (no answers). If `address` is passed, also reports
    *  whether that wallet already submitted today and re-issues a fresh check-in

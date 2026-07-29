@@ -158,10 +158,25 @@ Two **separate** reward systems that layer, never overlap:
     that inherits them (OZ upgrade-safety). See `[[keep-upgrade-version-files]]`.
   - **Effort:** M–L (contract + upgrade script + backend voucher + UI)
 
-- [ ] **P3.3 — Monthly + Season fantasy leaderboards (NEXT)**
+- [x] **P3.3 — Monthly + Season fantasy leaderboards** — DONE
   - **Why:** the competitive half of the model above. Rank by fantasy points; reset
-    monthly inside the admin season; pay top N in cUSD via `TournamentPool`.
-  - **Builds on:** `season` module (windows), `FantasyService` scoring, `TournamentPool`.
+    monthly inside the admin season; pay top N in cUSD.
+  - **Shipped (backend `leaderboard` module):** `GET /leaderboard/fantasy?period=month|season`.
+    Fair, cross-format ranking that **reuses the General-Points design** — each
+    gameweek/format raw score → 0–100 grade, take each manager's BEST format that
+    gameweek, sum across the window (so 5-Aside == Classic and nothing stacks). Windows
+    come from the admin season (season bounds, or the current calendar month clipped to
+    it); only gameweeks with a deadline in-window AND recorded results count. Top 10 are
+    prize places.
+  - **cUSD prizes — NO new contract:** `POST /leaderboard/fantasy/settle` (settle-key
+    gated) computes the ranking and calls the **existing** `SettlementService.settle` —
+    i.e. a leaderboard prize is just a funded `TournamentPool` settled to this board.
+  - **Shipped (frontend):** `/leaderboard` reworked into **⚽ Fantasy / 🧠 Quiz** tabs;
+    Fantasy has a **Monthly / Season** toggle, prize-pool banner, medals for the top 3,
+    PRIZE tags on the top 10, and your row highlighted.
+  - **Operational note:** admin funds a pool (existing pool-create flow) and calls the
+    settle endpoint at month/season end; the quiz board stays as the training-ground
+    leaderboard.
   - **Effort:** L
 
 - [ ] **P3.2 — Cosmetic club badges / profile frames**
@@ -171,17 +186,45 @@ Two **separate** reward systems that layer, never overlap:
 
 ---
 
-## Priority 4 — Daily habit for football lovers
+## Priority 4 — Daily habit for football lovers (P4.1 shipped ✅)
 
-- [ ] **P4.1 — Escalating daily-reward ladder (visible next unlock)**
-  - **Why:** Streaks work on loss aversion; retention effect is strongest past a 7-day
-    streak. Showing "Day 6 → Day 7 🔥 unlock" makes the next payoff tangible.
-  - **Builds on:** existing daily quiz + streak + 14/30/60-day budget-boost milestones.
-  - **Effort:** M
+### ⭐ Two-track daily rewards (decided + built)
 
-- [ ] **P4.2 — Streak-freeze / catch-up token**
+Same daily quiz, **two distinct reward tracks** with different psychology & currencies:
+
+- **Show-up streak 🔥 (attendance)** — earned by *attempting* the quiz, score
+  irrelevant. Loss aversion ("keep the chain"). Forgiving. Steady **economic** rewards
+  (Budget Boost) — this is the existing on-chain streak (14/30/60 milestones).
+- **Sharp streak 🎯 (performance)** — earned only by *acing* (≥80% correct = 4/5).
+  Mastery/achievement. **Tactical** rewards (Chips) + prestige badges.
+
+They **stack**: casuals keep a streak by showing up; sharp players chase perfect runs.
+Both feed the Season Pass; neither touches the fantasy-only competitive leaderboard.
+
+- [x] **P4.1 — Escalating daily-reward ladder (both tracks)** — DONE
+  - **Shipped (backend):** `quiz-rewards.ts` (both ladders + streak math),
+    `GET /quiz/streaks/:address` returns show-up + win streaks (current/best) with their
+    milestone ladders and `wonToday`. Win = ace ≥80% of the quiz.
+  - **Shipped (frontend):** `components/DailyRewards.tsx` — two side-by-side track cards
+    on `/play` with distinct identity (🔥 volt vs 🎯 amber), current streak, progress to
+    the next unlock, and the full milestone ladder with reached/locked state.
+  - **Note:** actually *granting* boost/chip milestone rewards ties to the **P3.2 contract
+    work** (voucher redemption). Streaks + ladders + progress display are fully working now.
+
+- [x] **P4.2 — Streak-freeze / catch-up token** — DONE
   - **Why:** Research explicitly recommends a buffer so one missed day doesn't nuke a
-    30-day streak and make the user quit in frustration.
+    long streak and make the user quit in frustration.
+  - **Shipped:** freeze tokens are **earned at streak milestones** — reaching a 25-day
+    streak grants 1, pushing to 30 grants another (2 total). A token shields a recent
+    missed day so the show-up streak survives (bridges up to a 2-day lapse, one token
+    per day; can't revive lapses older than that). Backend: `streak_freezes` table,
+    freeze-aware streak math (`quiz-rewards.ts`, unit-tested), `GET /quiz/streaks` now
+    returns token balance + `canFreeze`, `POST /quiz/freeze` spends one. Frontend: a 🧊
+    freeze panel on the Show-up track in `components/DailyRewards.tsx` with a "Use freeze"
+    button.
+  - **Scope note:** protects the **off-chain SabiKick show-up streak** (and its ladders /
+    Season Pass XP). Shielding the **on-chain** contract streak (which drives budget
+    boost) needs the same signed-grant contract work as **P3.2** — flagged there.
   - **Effort:** M
 
 - [ ] **P4.3 — "Match Prediction of the Day"**

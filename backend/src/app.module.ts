@@ -10,6 +10,7 @@ import { CommonModule } from './common/common.module';
 import { RoomsModule } from './rooms/rooms.module';
 import { RivalsModule } from './rivals/rivals.module';
 import { SeasonModule } from './season/season.module';
+import { LeaderboardModule } from './leaderboard/leaderboard.module';
 import { FootballModule } from './football/football.module';
 
 @Module({
@@ -23,6 +24,7 @@ import { FootballModule } from './football/football.module';
     RoomsModule,
     RivalsModule,
     SeasonModule,
+    LeaderboardModule,
     FootballModule,
   ],
   controllers: [AppController],

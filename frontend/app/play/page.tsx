@@ -17,6 +17,7 @@ import {
   type TodayQuiz,
 } from '@/lib/api';
 import { STREAK_ABI, STREAK_ADDRESS } from '@/lib/contract';
+import { DailyRewards } from '@/components/DailyRewards';
 
 export default function PlayPage() {
   const { address, isConnected, chainId } = useAccount();
@@ -173,6 +174,8 @@ export default function PlayPage() {
               longest={longest}
               vouchers={vouchers}
             />
+
+            {address && <DailyRewards address={address} />}
 
             {error && (
               <p className="mb-4 rounded-md border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">

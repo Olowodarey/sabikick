@@ -60,6 +60,51 @@ export async function fetchTodayQuiz(address?: string): Promise<TodayQuiz> {
   return res.json();
 }
 
+export interface StreakMilestone {
+  days: number;
+  reward: {
+    type: 'XP' | 'BUDGET_BOOST_VOUCHER' | 'BUDGET_BOOST' | 'CHIP' | 'COSMETIC';
+    label: string;
+  };
+}
+
+export interface FreezeState {
+  tokens: number; // available (earned − used)
+  earned: number;
+  used: number;
+  canFreeze: boolean;
+}
+
+/** The two daily-reward tracks: attendance ("show up") vs performance ("win"). */
+export interface QuizStreaks {
+  showUp: {
+    current: number;
+    best: number;
+    playedToday: boolean;
+    milestones: StreakMilestone[];
+    freeze: FreezeState;
+  };
+  win: { current: number; best: number; wonToday: boolean; winRatio: number; milestones: StreakMilestone[] };
+}
+
+export async function fetchQuizStreaks(address: string): Promise<QuizStreaks> {
+  const res = await fetch(`${BASE}/quiz/streaks/${address}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`quiz/streaks failed: ${res.status}`);
+  return res.json();
+}
+
+/** Spend a freeze token to shield the missed day threatening the show-up streak. */
+export async function applyStreakFreeze(address: string): Promise<QuizStreaks> {
+  const res = await fetch(`${BASE}/quiz/freeze`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ address }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(errMsg(data));
+  return data;
+}
+
 export interface Profile {
   address: string;
   username: string | null;
@@ -557,6 +602,36 @@ export async function fetchLeaderboard(limit = 50): Promise<LeaderboardEntry[]> 
     cache: 'no-store',
   });
   if (!res.ok) throw new Error(`leaderboard failed: ${res.status}`);
+  return res.json();
+}
+
+// ---- Fantasy leaderboards (competitive, cUSD prizes) -----------------
+
+export type LeaderboardPeriod = 'month' | 'season';
+
+export interface FantasyLeaderRow {
+  rank: number;
+  address: string;
+  username: string | null;
+  points: number;
+  gameweeks: number;
+  inPrizes: boolean;
+}
+
+export interface FantasyBoard {
+  window: { period: LeaderboardPeriod; label: string; startsAt: number; endsAt: number } | null;
+  prizePlaces: number;
+  rows: FantasyLeaderRow[];
+}
+
+/** Competitive fantasy leaderboard for a period (ranked by fantasy skill only). */
+export async function fetchFantasyLeaderboard(
+  period: LeaderboardPeriod,
+): Promise<FantasyBoard> {
+  const res = await fetch(`${BASE}/leaderboard/fantasy?period=${period}`, {
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(`fantasy leaderboard failed: ${res.status}`);
   return res.json();
 }
 
