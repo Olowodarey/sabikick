@@ -17,6 +17,7 @@ import {
   TOURNAMENT_ADDRESS,
   type PoolView,
 } from '@/lib/tournament';
+import { useIsAdmin } from '@/lib/admin';
 
 export default function AdminPage() {
   const { address, isConnected, chainId } = useAccount();
@@ -38,6 +39,10 @@ export default function AdminPage() {
 
   const isOwner =
     !!owner && !!address && owner.toLowerCase() === address.toLowerCase();
+
+  // UI-level gate: only the backend-configured admin wallet sees the admin
+  // surface. (On-chain `owner` + backend admin key remain the real authority.)
+  const admin = useIsAdmin();
 
   // ---- Create-pool form ----------------------------------------------
   const [free, setFree] = useState(false);
@@ -132,7 +137,16 @@ export default function AdminPage() {
           </Panel>
         )}
 
-        {isConnected && !wrongNetwork && (
+        {isConnected && !wrongNetwork && !admin && (
+          <Panel>
+            <p className="text-muted">
+              🔒 This area is restricted to the SabiKick admin wallet. The
+              connected wallet isn’t authorized.
+            </p>
+          </Panel>
+        )}
+
+        {isConnected && !wrongNetwork && admin && (
           <>
             {!isOwner && (
               <p className="mb-6 rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">

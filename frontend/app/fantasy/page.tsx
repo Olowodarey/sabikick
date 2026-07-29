@@ -5,14 +5,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   useAccount,
   useConnect,
-  useReadContract,
   useSignMessage,
   useSwitchChain,
-  useWaitForTransactionReceipt,
-  useWriteContract,
 } from 'wagmi';
 import { celoSepolia } from 'wagmi/chains';
-import { formatUnits } from 'viem';
 import {
   CHIPS,
   fetchBudget,
@@ -26,8 +22,7 @@ import {
   type Position,
   type SquadPayload,
 } from '@/lib/api';
-import { STREAK_ABI, STREAK_ADDRESS } from '@/lib/contract';
-import { ERC20_ABI, USDM_ADDRESS } from '@/lib/tournament';
+import { BudgetBoostCard } from '@/components/BudgetBoostCard';
 
 const GAMEWEEK = 1;
 const POSITIONS: Position[] = ['GK', 'DEF', 'MID', 'FWD'];
@@ -403,7 +398,9 @@ export default function FantasyPage() {
               </section>
             )}
 
-            <BudgetBoostPanel address={address!} boostBps={boostBps} baseBudget={cfg.baseBudget} onBought={refreshBudget} />
+            <div className="mb-5">
+              <BudgetBoostCard address={address!} boostBps={boostBps} baseBudget={cfg.baseBudget} onBought={refreshBudget} />
+            </div>
 
             {submitError && <Note tone="err">{submitError}</Note>}
 
@@ -529,78 +526,6 @@ export default function FantasyPage() {
       </div>
     </main>
   );
-}
-
-function BudgetBoostPanel({
-  address,
-  boostBps,
-  baseBudget,
-  onBought,
-}: {
-  address: string;
-  boostBps: number;
-  baseBudget: number;
-  onBought: () => void;
-}) {
-  const MAX = 1500;
-  const { data: price } = useReadContract({
-    address: STREAK_ADDRESS,
-    abi: STREAK_ABI,
-    functionName: 'budgetBoostStepPrice',
-  });
-  const { data: allowance, refetch: refetchAllow } = useReadContract({
-    address: USDM_ADDRESS,
-    abi: ERC20_ABI,
-    functionName: 'allowance',
-    args: [address as `0x${string}`, STREAK_ADDRESS],
-  });
-  const { writeContract, data: txHash, isPending, error } = useWriteContract();
-  const { isLoading: confirming, isSuccess } = useWaitForTransactionReceipt({ hash: txHash });
-  useEffect(() => {
-    if (isSuccess) {
-      refetchAllow();
-      onBought();
-    }
-  }, [isSuccess, refetchAllow, onBought]);
-
-  const maxed = boostBps >= MAX;
-  const stepPrice = (price as bigint | undefined) ?? BigInt(0);
-  const needsApproval = allowance !== undefined && (allowance as bigint) < stepPrice;
-  const effBudget = (baseBudget * (10000 + boostBps)) / 10000;
-
-  return (
-    <section className="mb-5 rounded-xl border border-line bg-navy2 p-4">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="font-semibold">Budget boost</h2>
-          <p className="text-xs text-muted">Afford pricier players — free at 14/30/60-day streaks, or top up. Capped at +15%.</p>
-        </div>
-        <span className="whitespace-nowrap text-sm text-volt">+{boostBps / 100}% <span className="text-muted">→ {eur(effBudget)} budget</span></span>
-      </div>
-      <div className="mt-3">
-        {maxed ? (
-          <p className="text-xs text-volt">✓ Maxed at +15% budget.</p>
-        ) : needsApproval ? (
-          <button onClick={() => writeContract({ address: USDM_ADDRESS, abi: ERC20_ABI, functionName: 'approve', args: [STREAK_ADDRESS, stepPrice], chainId: celoSepolia.id })} disabled={isPending || confirming} className="btn btn-sm disabled:opacity-40">
-            {isPending ? 'Confirm…' : confirming ? 'Approving…' : `Approve ${formatUnits(stepPrice, 18)} USDm`}
-          </button>
-        ) : (
-          <button onClick={() => writeContract({ address: STREAK_ADDRESS, abi: STREAK_ABI, functionName: 'buyBudgetBoost', args: [], chainId: celoSepolia.id })} disabled={isPending || confirming || stepPrice === BigInt(0)} className="btn btn-sm disabled:opacity-40">
-            {isPending ? 'Confirm…' : confirming ? 'Buying…' : `Buy +5% (${formatUnits(stepPrice, 18)} USDm)`}
-          </button>
-        )}
-        {error && <p className="mt-2 text-xs text-red-300">{parseBoostErr(error)}</p>}
-      </div>
-    </section>
-  );
-}
-
-function parseBoostErr(err: unknown): string {
-  const msg = err instanceof Error ? err.message : String(err);
-  if (msg.includes('BudgetBoostAtCap')) return 'Already at the +15% cap.';
-  if (msg.toLowerCase().includes('insufficient')) return 'Not enough USDm/CELO for this.';
-  if (msg.toLowerCase().includes('user rejected')) return 'Transaction rejected in wallet.';
-  return msg.length > 120 ? msg.slice(0, 120) + '…' : msg;
 }
 
 /* ---- auto-pick ----------------------------------------------------- */

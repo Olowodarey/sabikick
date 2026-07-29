@@ -1,6 +1,17 @@
 /** Thin client for the SabiKick backend (NestJS). */
 const BASE = process.env.NEXT_PUBLIC_BACKEND_URL ?? 'http://localhost:3001';
 
+/** Public runtime config from the backend (single source of truth). */
+export interface AppConfig {
+  adminAddress: string;
+}
+
+export async function fetchConfig(): Promise<AppConfig> {
+  const res = await fetch(`${BASE}/config`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`config failed: ${res.status}`);
+  return res.json();
+}
+
 export interface PublicQuestion {
   id: string;
   question: string;

@@ -1,0 +1,176 @@
+# SabiKick Growth Roadmap — Buying, Retention & Battling
+
+A prioritized backlog for making SabiKick **fun to spend in, addictive for football
+lovers, and irresistible to battle in**. Distilled from how the leaders do it
+(EA FC Ultimate Team, Dream11, live-service battle passes) and mapped onto what
+SabiKick already ships.
+
+**How to use this file:** work top-down. Each item says *why we need it*, what it
+builds on, and rough effort. Tick the box when done. Pull one item at a time into
+implementation — don't batch.
+
+**Guiding principle:** SabiKick sells **deterministic** boosts (you always know
+what you buy) — the opposite of FUT's paid loot boxes. That's our trust moat and
+keeps us clear of loot-box regulation. Protect it.
+
+---
+
+## What we already have (the foundation)
+
+- ✅ Fantasy squad builder (5-Aside + Classic) with **auto-pick** and **guided pick**
+- ✅ **Budget Boost** — deterministic, paid in USDm or free via streak milestones, capped +15%
+- ✅ **Chips** — Triple Captain + Bench Boost, once per season, signed & enforced
+- ✅ **Paid tournaments** — pools with entry fee + rake, on-chain settlement
+- ✅ **Streaks + daily quiz** (loss-aversion engine already partly built)
+- ✅ **Rivals (1v1)** — head-to-head squad + score compare
+- ✅ **Leagues / rooms** — private friend leagues
+- ✅ Shareable result cards (`frontend/lib/share.ts`)
+
+The gaps below turn these pieces into **loops** players can't put down.
+
+---
+
+## Priority 1 — Club Shop (make buying clear & professional) ✅ (P1.1/P1.2/P1.4 shipped)
+
+- [x] **P1.1 — Build a `/store` "Club Shop" page** — DONE
+  - **Why:** Right now buying is scattered (Budget Boost button on the squad page,
+    chips inline, entries at tournament join). Leaders put everything in one clean,
+    card-based store. Research: purchases should be "inviting doorways, not confusing
+    labyrinths." A single professional surface raises perceived quality and conversion.
+  - **Shipped:** `frontend/app/store/page.tsx` — one page with shelves for Budget Boost
+    (real on-chain purchase), Chips (status), Tournaments, and Rivals. Added "Shop" to
+    the navbar. Budget Boost logic extracted to shared `components/BudgetBoostCard.tsx`
+    (used by both the shop and the squad builder — no duplicated contract flow).
+
+- [x] **P1.2 — Before/after clarity on every purchase** — DONE
+  - **Why:** Best practice = "players understand exactly what they buy before buying."
+    Show the in-game effect next to the cUSD/USDm price.
+  - **Shipped:** `BudgetBoostCard` shows `€100.0m → €105.0m` with a progress bar toward
+    the +15% cap; Chips show exact effect + Available/Used status.
+
+- [ ] **P1.3 — Event bundles** — DEFERRED (needs contract/voucher work)
+  - **Why:** Event-tied bundles convert far better than loose single items.
+  - **Example:** "Weekend Warrior — 1 tournament entry + Triple Captain, save 10%."
+  - **Blocker:** A real bundle must transact atomically (discounted price for entry +
+    chip together). Chips are currently free/earned and tournament entry is a separate
+    on-chain join — combining them into one deterministic priced purchase needs either a
+    new contract path or an off-chain voucher system. Deliberately NOT faked in the UI.
+  - **Effort:** M–L
+
+- [x] **P1.4 — "No loot boxes" trust badge + explainer** — DONE
+  - **Why:** Turn our determinism into marketing. Football fans burned by FUT packs
+    will value "you always know what you're paying for." Also our +15% cap = the
+    textbook ethical-monetization line ("paying buys speed, never a bigger ceiling").
+  - **Shipped:** Trust banner atop the shop; the +15% "buys speed, not a bigger ceiling"
+    note on the Budget Boost card.
+
+---
+
+## Priority 2 — Rivals as a true battle loop
+
+- [ ] **P2.1 — "Challenge" action on Rivals**
+  - **Why:** Today Rivals only *compares* two already-saved squads. Football lovers
+    want to *call someone out and back it*. A challenge → invite → (optional cUSD
+    stake) → auto-settled H2H is the craved loop.
+  - **Builds on:** `frontend/app/rivals/page.tsx`, rooms invite pattern
+    (`backend/src/rooms`), gameweek scores endpoint.
+  - **Scope:** Challenge record (backend), invite/accept (reuse rooms signing pattern),
+    settle H2H when gameweek scores land.
+  - **Effort:** L (backend + optional contract for stakes)
+
+- [ ] **P2.2 — Rematch button**
+  - **Why:** Single easiest retention add to any 1v1 game — re-enters the loop instantly.
+  - **Effort:** S (after P2.1)
+
+- [ ] **P2.3 — Rivals win-streak + H2H leaderboard**
+  - **Why:** Loss aversion again — "Rivals win streak: 3 🔥" makes people protect a record.
+  - **Effort:** M
+
+- [ ] **P2.4 — Live-updating H2H during matches**
+  - **Why:** Turns a static compare into an edge-of-seat watch-along; the drama football
+    fans show up for. Even a 30–60s poll of live points works.
+  - **Effort:** M (depends on live football feed cadence)
+
+---
+
+## Priority 3 — Season Pass (biggest retention lever)
+
+- [ ] **P3.1 — Season Pass / "Season Ticket" (free + premium track)**
+  - **Why:** Highest-leverage retention addition. Battle passes hook via commitment
+    bias + FOMO — once a user is 60% through, they push (and often pay) to finish.
+    Reward **engagement** (quizzes, tournaments, Rivals wins), not just spend.
+  - **Rewards:** budget-boost vouchers, free chips, cosmetic club badges/frames.
+  - **Ethical rule:** premium track = cosmetic/convenience only, **never pay-to-win**.
+  - **Builds on:** streak/quiz points, tournament participation, Rivals results.
+  - **Effort:** L
+
+- [ ] **P3.2 — Cosmetic club badges / profile frames**
+  - **Why:** Football is tribal. Cheap, non-pay-to-win flair (badges, frames, supporter
+    tags) drives identity + bragging without touching fairness.
+  - **Effort:** M
+
+---
+
+## Priority 4 — Daily habit for football lovers
+
+- [ ] **P4.1 — Escalating daily-reward ladder (visible next unlock)**
+  - **Why:** Streaks work on loss aversion; retention effect is strongest past a 7-day
+    streak. Showing "Day 6 → Day 7 🔥 unlock" makes the next payoff tangible.
+  - **Builds on:** existing daily quiz + streak + 14/30/60-day budget-boost milestones.
+  - **Effort:** M
+
+- [ ] **P4.2 — Streak-freeze / catch-up token**
+  - **Why:** Research explicitly recommends a buffer so one missed day doesn't nuke a
+    30-day streak and make the user quit in frustration.
+  - **Effort:** M
+
+- [ ] **P4.3 — "Match Prediction of the Day"**
+  - **Why:** Football lovers cannot resist predicting (first scorer, correct score).
+    Settles when real matches finish → a daily reason to return.
+  - **Builds on:** football data feed (`backend/src/football`), quiz settlement pattern.
+  - **Effort:** M
+
+---
+
+## Priority 5 — Contest variety (match every player type)
+
+- [ ] **P5.1 — Contest tiers like Dream11**
+  - **Why:** Same squad, multiple contest *shapes* → everyone finds a battle they like:
+    - **Head-to-Head (1v1)** — have it (Rivals)
+    - **Small League (3–10)** — small, winnable
+    - **Mega / Grand League** — huge field, top-heavy prizes, aspirational
+    - **Private** — have it (rooms)
+  - **Effort:** M–L (mostly tournament config + prize-split UI)
+
+- [ ] **P5.2 — Derby-week / themed tournaments**
+  - **Why:** Ties contests to the real football calendar → topical, recurring hype.
+  - **Effort:** M
+
+---
+
+## Guardrails (apply to everything above)
+
+- [ ] Keep all paid items **deterministic** — no randomized paid packs.
+- [ ] Keep the **+15% pay-to-win cap** and state it in the UI.
+- [ ] Age / jurisdiction checks on anything with cUSD stakes (Rivals stakes, tournaments).
+- [ ] **No dark patterns** — no fake countdowns or pressure popups.
+
+---
+
+## Suggested order to pick from
+
+1. **P1.1 Club Shop** — consolidates buying, instant "pro" upgrade, builds on existing code.
+2. **P2.1 + P2.2 Rivals Challenge + Rematch** — turns a compare tool into a real battle loop.
+3. **P3.1 Season Pass** — biggest long-term retention lever.
+4. **P4.1 + P4.2 Daily ladder + streak freeze** — deepens the daily habit.
+5. **P5.1 Contest tiers** — proven variety, mostly config.
+
+> Both P1.1 and P2.1 are the most shovel-ready given what's already built.
+
+---
+
+### Sources
+- EA FC Ultimate Team as loot-box / monetization — Adventure Gamers; EA Forums (FC 26)
+- Dream11 contest formats (H2H, small, grand, private) — dream11.com
+- Daily rewards / streaks / battle passes & loss aversion — DesignTheGame; Medium (battle pass design)
+- Store UX, pricing clarity & bundling — Segwise; ethical monetization — Daydreamsoft
