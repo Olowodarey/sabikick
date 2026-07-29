@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useAccount } from 'wagmi';
 import {
   fetchSeasonProgress,
@@ -9,6 +9,7 @@ import {
   type PassRewardType,
   type PassTier,
 } from '@/lib/api';
+import { useAutoRefresh } from '@/lib/useAutoRefresh';
 
 const REWARD_ICON: Record<PassRewardType, string> = {
   BADGE: '🎖️',
@@ -30,15 +31,19 @@ export function SeasonPass() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!address) { setProgress(null); return; }
-    setLoading(true);
-    setError(null);
-    fetchSeasonProgress(address)
-      .then(setProgress)
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-      .finally(() => setLoading(false));
-  }, [address]);
+  useAutoRefresh(
+    () => {
+      if (!address) { setProgress(null); return; }
+      setLoading(true);
+      setError(null);
+      fetchSeasonProgress(address)
+        .then(setProgress)
+        .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+        .finally(() => setLoading(false));
+    },
+    [address],
+    { intervalMs: 60_000, enabled: !!address },
+  );
 
   if (!isConnected) {
     return (

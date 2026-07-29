@@ -24,6 +24,7 @@ export default function AboutPage() {
           <div className="mt-7 flex flex-wrap justify-center gap-3">
             <Link href="/fantasy" className="btn">Pick your squad</Link>
             <Link href="/rules" className="rounded-md border border-line px-5 py-3 font-semibold text-ice transition hover:border-volt/50">Read the rules</Link>
+            <Link href="/faq" className="rounded-md border border-line px-5 py-3 font-semibold text-ice transition hover:border-volt/50">FAQ</Link>
           </div>
         </div>
       </section>
@@ -99,7 +100,7 @@ export default function AboutPage() {
             <Feature icon="🔥" title="Streaks" href="/streak">Show up daily to unlock budget boosts, shields and a free Triple Captain.</Feature>
             <Feature icon="⚽" title="Fantasy" href="/fantasy">Two formats, one cross-league pool. Auto-pick or build it yourself.</Feature>
             <Feature icon="🃏" title="Chips" href="/store">One-shot boosts like Triple Captain (up to 2 a season) and Bench Boost.</Feature>
-            <Feature icon="⚔️" title="Rivals" href="/rivals">Challenge any manager to a 1v1 head-to-head for bragging rights.</Feature>
+            <Feature icon="⚔️" title="Compete" href="/compete">Battle a rival 1v1, or run a private league with your friends.</Feature>
             <Feature icon="🎟️" title="Tournaments" href="/tournaments">Optional paid pools where players split the pot — funded by players.</Feature>
             <Feature icon="🏆" title="Leaderboards" href="/leaderboard">Monthly &amp; season boards ranked on fantasy skill, with cUSD prizes.</Feature>
             <Feature icon="🎫" title="Season Pass" href="/season">Climb tiers by playing — everyone who shows up earns rewards.</Feature>
@@ -190,3 +191,4 @@ function Principle({ title, children }: { title: string; children: React.ReactNo
     </div>
   );
 }
+

@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useState } from 'react';
 import { useAccount } from 'wagmi';
+import { useAutoRefresh } from '@/lib/useAutoRefresh';
 import {
   fetchFantasyLeaderboard,
   fetchLeaderboard,
@@ -63,14 +65,18 @@ function FantasyBoardView({ me }: { me?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    setLoading(true);
-    setError(null);
-    fetchFantasyLeaderboard(period)
-      .then(setBoard)
-      .catch((e) => setError(e?.message ?? String(e)))
-      .finally(() => setLoading(false));
-  }, [period]);
+  useAutoRefresh(
+    () => {
+      setLoading(true);
+      setError(null);
+      fetchFantasyLeaderboard(period)
+        .then(setBoard)
+        .catch((e) => setError(e?.message ?? String(e)))
+        .finally(() => setLoading(false));
+    },
+    [period],
+    { intervalMs: 30_000 },
+  );
 
   return (
     <>
@@ -152,9 +158,13 @@ function QuizBoardView({ me }: { me?: string }) {
   const [rows, setRows] = useState<LeaderboardEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetchLeaderboard(50).then(setRows).catch((e) => setError(e?.message ?? String(e)));
-  }, []);
+  useAutoRefresh(
+    () => {
+      fetchLeaderboard(50).then(setRows).catch((e) => setError(e?.message ?? String(e)));
+    },
+    [],
+    { intervalMs: 30_000 },
+  );
 
   if (error) return <ErrorLine msg={error} />;
   if (rows && rows.length === 0) return <EmptyCard>No scores yet — be the first to play the daily quiz.</EmptyCard>;
@@ -196,5 +206,15 @@ function ErrorLine({ msg }: { msg: string }) {
   return <p className="rounded-md border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">{msg}</p>;
 }
 function EmptyCard({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-xl border border-line bg-navy2 p-6 text-muted">{children}</div>;
+  return (
+    <div className="rounded-xl border border-line bg-navy2 p-6 text-muted">
+      <p>{children}</p>
+      <p className="mt-3 text-sm">
+        New here?{' '}
+        <Link href="/faq" className="text-volt underline underline-offset-4">
+          Read the FAQ →
+        </Link>
+      </p>
+    </div>
+  );
 }

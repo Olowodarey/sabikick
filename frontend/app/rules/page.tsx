@@ -17,6 +17,12 @@ export default function RulesPage() {
             always a free way to play, and money never buys a bigger ceiling than a loyal
             free player reaches.
           </p>
+          <p className="mt-3 text-sm text-muted">
+            Just have a quick question?{' '}
+            <Link href="/faq" className="text-volt underline underline-offset-4">
+              See the FAQ →
+            </Link>
+          </p>
         </header>
 
         <Section title="Daily Quiz">

@@ -18,15 +18,15 @@ const LINKS: {
   adminOnly?: boolean;
   slot?: 'right';
 }[] = [
-  { href: '/play', label: 'Play' },
   { href: '/fantasy', label: 'Pick Squad' },
-  { href: '/store', label: 'Shop' },
-  { href: '/tournaments', label: 'Tournaments' },
-  { href: '/rivals', label: 'Rivals' },
-  { href: '/rooms', label: 'Leagues' },
+  { href: '/play', label: 'Quiz' },
   { href: '/leaderboard', label: 'Standings' },
+  { href: '/compete', label: 'Compete' },
+  { href: '/tournaments', label: 'Tournaments' },
+  { href: '/store', label: 'Shop' },
   { href: '/about', label: 'About' },
   { href: '/rules', label: 'Rules' },
+  { href: '/faq', label: 'FAQ' },
   { href: '/profile', label: 'Profile', slot: 'right' },
   { href: '/admin', label: 'Admin', adminOnly: true, slot: 'right' },
 ];
