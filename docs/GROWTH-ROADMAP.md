@@ -134,29 +134,30 @@ Two **separate** reward systems that layer, never overlap:
     a contract change) and the **premium track** — the free track ships first. Progress
     visualization (the actual retention hook) is fully working.
 
-- [ ] **P3.2 — 🔴 CONTRACT WORK: redeem Pass boost/chip vouchers on-chain** ⚠️ DON'T SKIP
+- [~] **P3.2 — 🟡 redeem Pass boost/chip vouchers on-chain — CONTRACT DONE, wiring left**
   - **Why:** The Season Pass currently *shows* unlocked rewards but can't grant them.
     Redeeming a "Free +5% Budget Boost" voucher must move the on-chain boost WITHOUT the
-    user paying USDm — so the contract needs a new authorized, admin-signed grant path.
-  - **Contract change (StreakAndQuizV… → new Vx, upgrade-safe):**
-    - Add e.g. `grantBudgetBoost(address user, uint256 steps, uint256 deadline, bytes sig)`
-      that raises the user's boost bps by `steps × 5%` **with no payment**, gated by a
-      trusted-signer signature (reuse the **same signed-voucher pattern as
-      `submitDailyQuiz`** — quiz signer key). This keeps grants authorized off-chain by
-      the backend but executed/verified on-chain, so it can't be forged.
-    - Respect the existing **+15% cap** (a granted boost must not exceed it).
-    - Consider a per-voucher nonce / used-voucher mapping so a voucher can't be replayed.
-  - **Backend:** a `POST /season/redeem` that verifies the wallet owns the unlocked tier,
-    marks the voucher spent (new `pass_redemptions` table), and returns the **signed
-    voucher** (day/deadline/sig) the frontend submits to the contract — mirrors the quiz
-    check-in voucher flow (`CheckInVoucher`).
-  - **Frontend:** a "Redeem" button on unlocked tiers in `/season` → sign & send the tx.
-  - **Chips:** chip vouchers are off-chain today (chips are played, not bought), so a chip
-    voucher can be granted purely off-chain — only the **budget-boost** voucher needs the
-    contract change above.
-  - **Follow the memory rule:** keep old StreakAndQuiz V1/V2/V3 `.sol` files; add a new Vx
-    that inherits them (OZ upgrade-safety). See `[[keep-upgrade-version-files]]`.
-  - **Effort:** M–L (contract + upgrade script + backend voucher + UI)
+    user paying USDm — so the contract needs a new authorized, signed grant path.
+  - **✅ Contract DONE — `StreakAndQuizV4` (upgrade-safe from V3):**
+    - `redeemBudgetBoost(uint256 nonce, uint256 deadline, bytes signature)` credits one
+      FREE +5% step via V3's shared `_grantBudgetBoost`. Gated by an EIP-712 signature
+      from the **same trusted `quizSigner`** as the daily check-in.
+    - Respects the **+15% cap** (reverts `BudgetBoostAtCap` instead of burning a voucher).
+    - Per-user `nonce` single-use replay guard; expiry via `deadline`; voucher bound to
+      the redeemer's address. **9 unit tests pass** (`BudgetBoostVoucher.t.sol`); full
+      suite 95/95 green. Upgrade script `script/UpgradeV4.s.sol`.
+  - **⬜ STILL TO WIRE (off-chain, no contract left):**
+    - **Backend:** a signer service that issues the `BudgetBoostVoucher` signature after
+      verifying the wallet earned an unredeemed reward, + a `pass_redemptions` table for
+      which vouchers/nonces were issued. (Mirror `StreakSignerService` / `CheckInVoucher`.)
+    - **Frontend:** a "Redeem" button on unlocked `/season` tiers → call
+      `redeemBudgetBoost` and send the tx.
+    - **Deploy:** run `UpgradeV4.s.sol` against the proxy on Celo Sepolia.
+  - **Chips:** chip vouchers are off-chain (chips are played, not bought) — only the
+    **budget-boost** voucher needed the contract, which is now done.
+  - **Memory rule honored:** V1/V2/V3 `.sol` kept; V4 inherits them. See
+    `[[keep-upgrade-version-files]]`.
+  - **Effort left:** M (backend signer + `/season` redeem button + deploy)
 
 - [x] **P3.3 — Monthly + Season fantasy leaderboards** — DONE
   - **Why:** the competitive half of the model above. Rank by fantasy points; reset
