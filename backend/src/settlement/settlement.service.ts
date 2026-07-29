@@ -5,8 +5,11 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, Repository } from 'typeorm';
 import type { Hex } from 'viem';
-import { PrismaService } from '../prisma/prisma.service';
+import { TournamentDistribution } from './entities/tournament-distribution.entity';
+import { TournamentClaim } from './entities/tournament-claim.entity';
 import { PoolStatus } from './tournament.abi';
 import { TournamentChainService } from './tournament-chain.service';
 import { computeSplit } from './prize-split';
@@ -32,7 +35,11 @@ export class SettlementService {
   private readonly logger = new Logger(SettlementService.name);
 
   constructor(
-    private readonly prisma: PrismaService,
+    @InjectRepository(TournamentDistribution)
+    private readonly distributions: Repository<TournamentDistribution>,
+    @InjectRepository(TournamentClaim)
+    private readonly claims: Repository<TournamentClaim>,
+    private readonly dataSource: DataSource,
     private readonly chain: TournamentChainService,
   ) {}
 
@@ -40,9 +47,7 @@ export class SettlementService {
     const winners = ranked.map((a) => a.toLowerCase());
 
     // Retry path: a distribution already exists.
-    const existing = await this.prisma.tournamentDistribution.findUnique({
-      where: { poolId },
-    });
+    const existing = await this.distributions.findOne({ where: { poolId } });
     if (existing?.finalizedTx) {
       throw new ConflictException('Pool already finalized.');
     }
@@ -76,26 +81,25 @@ export class SettlementService {
       const dist = buildDistribution(shares);
       root = dist.root as Hex;
 
-      await this.prisma.$transaction([
-        this.prisma.tournamentDistribution.create({
-          data: {
-            poolId,
-            merkleRoot: dist.root,
-            prizePool: prizePool.toString(),
-            entrantCount: pool.entrantCount,
-            winnerCount: dist.claims.length,
-          },
-        }),
-        this.prisma.tournamentClaim.createMany({
-          data: dist.claims.map((c) => ({
+      await this.dataSource.transaction(async (manager) => {
+        await manager.insert(TournamentDistribution, {
+          poolId,
+          merkleRoot: dist.root,
+          prizePool: prizePool.toString(),
+          entrantCount: pool.entrantCount,
+          winnerCount: dist.claims.length,
+        });
+        await manager.insert(
+          TournamentClaim,
+          dist.claims.map((c) => ({
             poolId,
             index: c.index,
             address: c.account,
             amount: c.amount,
             proof: JSON.stringify(c.proof),
           })),
-        }),
-      ]);
+        );
+      });
     }
 
     // Post on-chain (best-effort; proofs are already safely persisted).
@@ -103,10 +107,7 @@ export class SettlementService {
     try {
       const tx = await this.chain.finalize(poolId, root);
       finalizedTx = tx;
-      await this.prisma.tournamentDistribution.update({
-        where: { poolId },
-        data: { finalizedTx: tx },
-      });
+      await this.distributions.update({ poolId }, { finalizedTx: tx });
     } catch (e) {
       this.logger.error(
         `Distribution for pool ${poolId} persisted (root ${root}) but finalize() failed: ${
@@ -115,9 +116,7 @@ export class SettlementService {
       );
     }
 
-    const summary = await this.prisma.tournamentDistribution.findUniqueOrThrow({
-      where: { poolId },
-    });
+    const summary = await this.distributions.findOneOrFail({ where: { poolId } });
     return {
       poolId,
       merkleRoot: summary.merkleRoot,
@@ -130,7 +129,7 @@ export class SettlementService {
 
   /** A winner's claim payload (index, amount, proof) for the on-chain claim(). */
   async getClaim(poolId: number, address: string) {
-    const row = await this.prisma.tournamentClaim.findFirst({
+    const row = await this.claims.findOne({
       where: { poolId, address: address.toLowerCase() },
     });
     if (!row) throw new NotFoundException('No claim for this address in pool.');
@@ -144,9 +143,7 @@ export class SettlementService {
   }
 
   async getDistribution(poolId: number) {
-    const d = await this.prisma.tournamentDistribution.findUnique({
-      where: { poolId },
-    });
+    const d = await this.distributions.findOne({ where: { poolId } });
     if (!d) throw new NotFoundException('No distribution for this pool.');
     return {
       poolId: d.poolId,

@@ -6,6 +6,10 @@ export type Position = 'GK' | 'DEF' | 'MID' | 'FWD';
 /** The two formats on the one cross-league (EPL + LaLiga) player pool. */
 export type FormatId = 'FIVE_ASIDE' | 'CLASSIC';
 
+/** One-shot boosts a manager can play on a single gameweek (FPL-style "chips").
+ *  Each non-NONE chip is usable only once per season. */
+export type ChipId = 'NONE' | 'TRIPLE_CAPTAIN' | 'BENCH_BOOST';
+
 /** A footballer's real match statistics for one gameweek fixture. */
 export interface PlayerMatchStats {
   minutes: number;
@@ -42,6 +46,8 @@ export interface Squad {
   subs: SquadSlot[];
   captainId: string;
   viceId: string;
+  /** Optional one-shot boost played this gameweek. Defaults to 'NONE'. */
+  chip?: ChipId;
 }
 
 /** A manager's gameweek entry (one squad in one format). */

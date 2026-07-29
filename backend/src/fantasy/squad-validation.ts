@@ -11,8 +11,12 @@ export interface ValidationResult {
  * minimums, squad-level position maxima, budget, and a valid captain/vice.
  * Pure — used both when a manager submits a squad and before scoring.
  */
-export function validateSquad(squad: Squad): ValidationResult {
+export function validateSquad(
+  squad: Squad,
+  budgetOverride?: number,
+): ValidationResult {
   const cfg = formatOf(squad.format);
+  const budget = budgetOverride ?? cfg.budget;
   const errors: string[] = [];
 
   const all: SquadSlot[] = [...squad.starters, ...squad.subs];
@@ -60,11 +64,12 @@ export function validateSquad(squad: Squad): ValidationResult {
     errors.push('captain and vice-captain must differ');
   }
 
-  // Budget (only enforced when prices are provided on every slot).
+  // Budget (only enforced when prices are provided on every slot). `budget` is
+  // the manager's effective budget (base + any on-chain boost).
   if (all.every((s) => typeof s.price === 'number')) {
     const spend = all.reduce((sum, s) => sum + (s.price ?? 0), 0);
-    if (spend > cfg.budget) {
-      errors.push(`over budget: ${spend} > ${cfg.budget}`);
+    if (spend > budget) {
+      errors.push(`over budget: ${spend} > ${budget}`);
     }
   }
 

@@ -110,6 +110,310 @@ export async function saveUsername(body: {
   return data;
 }
 
+// ---- Fantasy ----------------------------------------------------------
+
+export type Position = 'GK' | 'DEF' | 'MID' | 'FWD';
+
+export interface Player {
+  id: string;
+  name: string;
+  position: Position;
+  price: number;
+  league: string;
+  team: string;
+}
+
+/** One-shot boosts a manager can play on a single gameweek (once per season). */
+export type ChipId = 'NONE' | 'TRIPLE_CAPTAIN' | 'BENCH_BOOST';
+
+export interface ChipInfo {
+  id: ChipId;
+  label: string;
+  description: string;
+}
+
+/** Client mirror of the backend `chips.ts` catalog. */
+export const CHIPS: ChipInfo[] = [
+  {
+    id: 'TRIPLE_CAPTAIN',
+    label: 'Triple Captain',
+    description: 'Your captain scores 3× instead of 2× this gameweek.',
+  },
+  {
+    id: 'BENCH_BOOST',
+    label: 'Bench Boost',
+    description: 'Every bench player’s points count — no auto-subs.',
+  },
+];
+
+export interface SquadPayload {
+  address: string;
+  gameweek: number;
+  format: 'FIVE_ASIDE' | 'CLASSIC';
+  starters: string[];
+  subs: string[];
+  captainId: string;
+  viceId: string;
+  chip?: ChipId;
+}
+
+export async function fetchPlayers(): Promise<Player[]> {
+  const res = await fetch(`${BASE}/fantasy/players`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`players failed: ${res.status}`);
+  return res.json();
+}
+
+export interface BudgetInfo {
+  base: number;
+  boostBps: number;
+  budget: number;
+}
+
+/** A manager's effective budget (base + on-chain boost) for a format. */
+export async function fetchBudget(
+  address: string,
+  format: string,
+): Promise<BudgetInfo> {
+  const res = await fetch(`${BASE}/fantasy/budget/${address}/${format}`, {
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(`budget failed: ${res.status}`);
+  return res.json();
+}
+
+export interface SavedSquadSlot {
+  playerId: string;
+  position: Position;
+  price: number;
+}
+export interface FantasyEntry {
+  entryId: string;
+  userId: string;
+  squad: {
+    format: 'FIVE_ASIDE' | 'CLASSIC';
+    starters: SavedSquadSlot[];
+    subs: SavedSquadSlot[];
+    captainId: string;
+    viceId: string;
+    chip?: ChipId;
+  };
+}
+
+/** All of a manager's saved entries (used to see which chips are spent). */
+export async function fetchEntries(address: string): Promise<FantasyEntry[]> {
+  const res = await fetch(`${BASE}/fantasy/entries/${address}`, {
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(`entries failed: ${res.status}`);
+  return res.json();
+}
+
+/** A manager's saved squad for (gameweek, format), or null if none. */
+export async function fetchEntry(
+  address: string,
+  gameweek: number,
+  format: string,
+): Promise<FantasyEntry | null> {
+  const res = await fetch(
+    `${BASE}/fantasy/entries/${address}/${gameweek}/${format}`,
+    { cache: 'no-store' },
+  );
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`entry failed: ${res.status}`);
+  return res.json();
+}
+
+export interface GameweekScore {
+  entryId: string;
+  userId: string;
+  rawScore: number;
+  grade: number;
+  rank: number;
+}
+
+/** Public: scored + ranked field for a gameweek/format (available after the
+ *  admin records results). Returns [] before scoring. */
+export async function fetchGameweekScores(
+  gameweek: number,
+  format: string,
+): Promise<GameweekScore[]> {
+  const res = await fetch(
+    `${BASE}/fantasy/gameweek/${gameweek}/${format}/scores`,
+    { cache: 'no-store' },
+  );
+  if (!res.ok) throw new Error(`scores failed: ${res.status}`);
+  return res.json();
+}
+
+export async function requestSquadChallenge(
+  payload: SquadPayload,
+): Promise<{ nonce: string; message: string }> {
+  const res = await fetch(`${BASE}/fantasy/entries/challenge`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(errMsg(data));
+  return data;
+}
+
+export async function submitSquad(
+  payload: SquadPayload & { signature: string },
+): Promise<{ ok: boolean }> {
+  const res = await fetch(`${BASE}/fantasy/entries`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(errMsg(data));
+  return data;
+}
+
+// ---- Friend leagues (rooms) ------------------------------------------
+
+export interface Room {
+  id: string;
+  name: string;
+  format: string;
+  ownerAddress: string;
+  memberCount: number;
+  access?: 'member' | 'invited';
+  isOwner?: boolean;
+  invitedBy?: string;
+}
+
+export interface RoomLeaderRow {
+  rank: number;
+  address: string;
+  username: string | null;
+  score: number | null;
+}
+
+export interface PendingInvite {
+  code: string;
+  name: string;
+  format: string;
+  invitedBy: string;
+}
+
+/** Signs a message (from wagmi's signMessageAsync) — room writes are gated. */
+export type Signer = (message: string) => Promise<`0x${string}`>;
+
+async function roomChallenge(path: string, body: unknown): Promise<string> {
+  const res = await fetch(`${BASE}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(errMsg(data));
+  return data.message as string;
+}
+
+async function roomPost(path: string, body: unknown) {
+  const res = await fetch(`${BASE}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(errMsg(data));
+  return data;
+}
+
+export async function createRoom(
+  sign: Signer,
+  body: { name: string; format: string; ownerAddress: string },
+): Promise<Room> {
+  const message = await roomChallenge('/rooms/challenge/create', body);
+  const signature = await sign(message);
+  return roomPost('/rooms', { ...body, signature });
+}
+
+/** Owner invites a wallet address (signs to prove ownership). */
+export async function inviteToRoom(
+  sign: Signer,
+  code: string,
+  ownerAddress: string,
+  inviteeAddress: string,
+): Promise<void> {
+  const body = { ownerAddress, inviteeAddress };
+  const message = await roomChallenge(`/rooms/${code}/challenge/invite`, body);
+  const signature = await sign(message);
+  await roomPost(`/rooms/${code}/invite`, { ...body, signature });
+}
+
+export async function acceptInvite(
+  sign: Signer,
+  code: string,
+  address: string,
+): Promise<Room> {
+  const message = await roomChallenge(`/rooms/${code}/challenge/accept`, { address });
+  const signature = await sign(message);
+  return roomPost(`/rooms/${code}/accept`, { address, signature });
+}
+
+export async function rejectInvite(
+  sign: Signer,
+  code: string,
+  address: string,
+): Promise<void> {
+  const message = await roomChallenge(`/rooms/${code}/challenge/reject`, { address });
+  const signature = await sign(message);
+  await roomPost(`/rooms/${code}/reject`, { address, signature });
+}
+
+/** Room view for `viewer` — 404 if not a member/invitee (stays private). */
+export async function fetchRoom(code: string, viewer?: string): Promise<Room> {
+  const q = viewer ? `?address=${viewer}` : '';
+  const res = await fetch(`${BASE}/rooms/${code}${q}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`room failed: ${res.status}`);
+  return res.json();
+}
+
+export async function fetchMyRooms(address: string): Promise<Room[]> {
+  const res = await fetch(`${BASE}/rooms?address=${address}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`rooms failed: ${res.status}`);
+  return res.json();
+}
+
+export async function fetchMyInvites(address: string): Promise<PendingInvite[]> {
+  const res = await fetch(`${BASE}/rooms/my-invites?address=${address}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`invites failed: ${res.status}`);
+  return res.json();
+}
+
+export async function fetchRoomInvites(
+  code: string,
+  ownerAddress: string,
+): Promise<{ address: string }[]> {
+  const res = await fetch(`${BASE}/rooms/${code}/invites?address=${ownerAddress}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`room invites failed: ${res.status}`);
+  return res.json();
+}
+
+export async function fetchRoomLeaderboard(
+  code: string,
+  address: string,
+  gameweek = 1,
+): Promise<RoomLeaderRow[]> {
+  const res = await fetch(
+    `${BASE}/rooms/${code}/leaderboard?address=${address}&gameweek=${gameweek}`,
+    { cache: 'no-store' },
+  );
+  if (!res.ok) throw new Error(`room leaderboard failed: ${res.status}`);
+  return res.json();
+}
+
+function errMsg(data: unknown): string {
+  const d = data as { message?: unknown; errors?: unknown };
+  if (Array.isArray(d?.errors)) return String(d.errors[0]);
+  if (Array.isArray(d?.message)) return String(d.message[0]);
+  return (d?.message as string) ?? 'Request failed';
+}
+
 export async function fetchLeaderboard(limit = 50): Promise<LeaderboardEntry[]> {
   const res = await fetch(`${BASE}/leaderboard?limit=${limit}`, {
     cache: 'no-store',

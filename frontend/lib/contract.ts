@@ -48,6 +48,36 @@ export const STREAK_ABI = [
     ],
   },
   {
+    // V3: current budget boost in basis points (0..1500 = 0..+15%).
+    type: 'function',
+    name: 'budgetBoostBps',
+    stateMutability: 'view',
+    inputs: [{ name: 'user', type: 'address' }],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'budgetBoostStepPrice',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'MAX_BUDGET_BOOST_BPS',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    // V3: buy one +5% budget step with cUSD (needs USDm approval to this contract).
+    type: 'function',
+    name: 'buyBudgetBoost',
+    stateMutability: 'nonpayable',
+    inputs: [],
+    outputs: [],
+  },
+  {
     type: 'event',
     name: 'DailyCheckIn',
     inputs: [

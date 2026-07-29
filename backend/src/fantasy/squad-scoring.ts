@@ -18,6 +18,11 @@ export interface SquadScore {
  *  - the keeper sub only replaces the keeper (Classic);
  *  - the captain scores double, or the vice if the captain played 0 minutes.
  *
+ * Chips (once-per-season boosts, played on the squad):
+ *  - TRIPLE_CAPTAIN: the armband is worth 3× instead of 2×;
+ *  - BENCH_BOOST: every bench player's points count and no auto-subs run
+ *    (there is nothing to cover for — the whole squad scores).
+ *
  * `results` maps player id -> { points, minutes }. Missing players score 0 and
  * count as not having played.
  */
@@ -26,6 +31,11 @@ export function scoreSquad(
   results: Record<string, PlayerResult>,
 ): SquadScore {
   const cfg = formatOf(squad.format);
+  const chip = squad.chip ?? 'NONE';
+  const benchBoost = chip === 'BENCH_BOOST';
+  // Extra armband copies beyond the one already counted in the XI: 2 for a
+  // triple captain (→ 3×), 1 otherwise (→ 2×).
+  const captainExtra = chip === 'TRIPLE_CAPTAIN' ? 2 : 1;
   const played = (id: string) => (results[id]?.minutes ?? 0) > 0;
   const pointsOf = (id: string) => results[id]?.points ?? 0;
 
@@ -34,30 +44,33 @@ export function scoreSquad(
 
   const idxOf = (id: string) => xi.findIndex((s) => s.playerId === id);
 
-  // 1) Keeper swap (Classic only).
-  if (cfg.hasGK) {
-    const startGk = xi.find((s) => s.position === 'GK');
-    const benchGk = squad.subs.find((s) => s.position === 'GK');
-    if (startGk && !played(startGk.playerId) && benchGk && played(benchGk.playerId)) {
-      xi[idxOf(startGk.playerId)] = benchGk;
-      autoSubs.push({ out: startGk.playerId, in: benchGk.playerId });
+  // Auto-subs only matter without Bench Boost — with it the bench scores anyway.
+  if (!benchBoost) {
+    // 1) Keeper swap (Classic only).
+    if (cfg.hasGK) {
+      const startGk = xi.find((s) => s.position === 'GK');
+      const benchGk = squad.subs.find((s) => s.position === 'GK');
+      if (startGk && !played(startGk.playerId) && benchGk && played(benchGk.playerId)) {
+        xi[idxOf(startGk.playerId)] = benchGk;
+        autoSubs.push({ out: startGk.playerId, in: benchGk.playerId });
+      }
     }
-  }
 
-  // 2) Outfield subs, in ranked order, that keep the formation valid.
-  const outfieldBench = squad.subs.filter((s) => s.position !== 'GK');
-  for (const bench of outfieldBench) {
-    if (!played(bench.playerId)) continue; // can't bring in a non-player
-    const target = xi.find(
-      (s) => s.position !== 'GK' && !played(s.playerId),
-    );
-    if (!target) break; // no non-playing outfield starter left to replace
-    const candidate = xi.map((s) =>
-      s.playerId === target.playerId ? bench : s,
-    );
-    if (satisfiesMinimums(candidate, cfg.minStarters)) {
-      xi[idxOf(target.playerId)] = bench;
-      autoSubs.push({ out: target.playerId, in: bench.playerId });
+    // 2) Outfield subs, in ranked order, that keep the formation valid.
+    const outfieldBench = squad.subs.filter((s) => s.position !== 'GK');
+    for (const bench of outfieldBench) {
+      if (!played(bench.playerId)) continue; // can't bring in a non-player
+      const target = xi.find(
+        (s) => s.position !== 'GK' && !played(s.playerId),
+      );
+      if (!target) break; // no non-playing outfield starter left to replace
+      const candidate = xi.map((s) =>
+        s.playerId === target.playerId ? bench : s,
+      );
+      if (satisfiesMinimums(candidate, cfg.minStarters)) {
+        xi[idxOf(target.playerId)] = bench;
+        autoSubs.push({ out: target.playerId, in: bench.playerId });
+      }
     }
   }
 
@@ -67,7 +80,11 @@ export function scoreSquad(
   else if (played(squad.viceId)) captainApplied = squad.viceId;
 
   let total = xi.reduce((sum, s) => sum + pointsOf(s.playerId), 0);
-  if (captainApplied) total += pointsOf(captainApplied);
+  // Bench Boost: the whole bench scores on top of the XI.
+  if (benchBoost) {
+    total += squad.subs.reduce((sum, s) => sum + pointsOf(s.playerId), 0);
+  }
+  if (captainApplied) total += pointsOf(captainApplied) * captainExtra;
 
   return { total, finalXI: xi.map((s) => s.playerId), autoSubs, captainApplied };
 }

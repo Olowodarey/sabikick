@@ -3,17 +3,23 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { QuizModule } from './quiz/quiz.module';
 import { ProfileModule } from './profile/profile.module';
-import { PrismaModule } from './prisma/prisma.module';
+import { DatabaseModule } from './database/database.module';
 import { SettlementModule } from './settlement/settlement.module';
 import { FantasyModule } from './fantasy/fantasy.module';
+import { CommonModule } from './common/common.module';
+import { RoomsModule } from './rooms/rooms.module';
+import { FootballModule } from './football/football.module';
 
 @Module({
   imports: [
-    PrismaModule,
+    DatabaseModule,
+    CommonModule,
     QuizModule,
     ProfileModule,
     SettlementModule,
     FantasyModule,
+    RoomsModule,
+    FootballModule,
   ],
   controllers: [AppController],
   providers: [AppService],

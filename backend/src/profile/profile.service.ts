@@ -4,9 +4,11 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { In, QueryFailedError, Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
 import { verifyMessage, type Hex } from 'viem';
-import { PrismaService } from '../prisma/prisma.service';
+import { Profile as ProfileEntity } from './profile.entity';
 
 export interface Profile {
   address: string;
@@ -18,7 +20,7 @@ export interface Profile {
 const NONCE_TTL_MS = 5 * 60_000;
 
 /**
- * Off-chain player profiles (usernames). Persisted via Prisma, keyed by
+ * Off-chain player profiles (usernames). Persisted via TypeORM, keyed by
  * lowercased wallet address; usernames are unique (case-insensitive).
  *
  * Setting a username requires a wallet signature: the client fetches a one-time
@@ -32,11 +34,14 @@ export class ProfileService {
    *  is fine (a restart just makes the user request a fresh nonce). */
   private readonly nonces = new Map<string, { nonce: string; expires: number }>();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    @InjectRepository(ProfileEntity)
+    private readonly profiles: Repository<ProfileEntity>,
+  ) {}
 
   async get(address: string): Promise<Profile> {
     const addr = address.toLowerCase();
-    const p = await this.prisma.profile.findUnique({ where: { address: addr } });
+    const p = await this.profiles.findOne({ where: { address: addr } });
     return {
       address: addr,
       username: p?.username ?? null,
@@ -45,7 +50,7 @@ export class ProfileService {
   }
 
   async getUsername(address: string): Promise<string | null> {
-    const p = await this.prisma.profile.findUnique({
+    const p = await this.profiles.findOne({
       where: { address: address.toLowerCase() },
       select: { username: true },
     });
@@ -55,8 +60,9 @@ export class ProfileService {
   /** Batch username lookup for a set of addresses (used by the leaderboard). */
   async getUsernames(addresses: string[]): Promise<Map<string, string | null>> {
     const lowered = addresses.map((a) => a.toLowerCase());
-    const rows = await this.prisma.profile.findMany({
-      where: { address: { in: lowered } },
+    if (lowered.length === 0) return new Map();
+    const rows = await this.profiles.find({
+      where: { address: In(lowered) },
       select: { address: true, username: true },
     });
     const map = new Map<string, string | null>();
@@ -122,7 +128,7 @@ export class ProfileService {
     this.nonces.delete(addr);
 
     // 4. Reject a name owned by a different wallet.
-    const owner = await this.prisma.profile.findUnique({
+    const owner = await this.profiles.findOne({
       where: { usernameLower: uname },
       select: { address: true },
     });
@@ -132,19 +138,27 @@ export class ProfileService {
 
     // 5. Persist. joinedAt is stamped only the first time.
     try {
-      await this.prisma.profile.upsert({
-        where: { address: addr },
-        create: {
-          address: addr,
-          username,
-          usernameLower: uname,
-          joinedAt: new Date(),
-        },
-        update: { username, usernameLower: uname },
-      });
-    } catch {
+      const existing = await this.profiles.findOne({ where: { address: addr } });
+      if (existing) {
+        existing.username = username;
+        existing.usernameLower = uname;
+        await this.profiles.save(existing);
+      } else {
+        await this.profiles.save(
+          this.profiles.create({
+            address: addr,
+            username,
+            usernameLower: uname,
+            joinedAt: new Date(),
+          }),
+        );
+      }
+    } catch (e) {
       // Unique-constraint race on usernameLower.
-      throw new ConflictException('That username is already taken.');
+      if (e instanceof QueryFailedError) {
+        throw new ConflictException('That username is already taken.');
+      }
+      throw e;
     }
 
     return this.get(addr);

@@ -8,9 +8,14 @@ import { ConnectButton } from '@/components/ConnectButton';
 /** Global nav links. Add new app routes here. */
 const LINKS: { href: string; label: string }[] = [
   { href: '/play', label: 'Play' },
+  { href: '/fantasy', label: 'Pick Squad' },
+  { href: '/tournaments', label: 'Tournaments' },
+  { href: '/rivals', label: 'Rivals' },
+  { href: '/rooms', label: 'Leagues' },
   { href: '/leaderboard', label: 'Leaderboard' },
+  { href: '/rules', label: 'Rules' },
   { href: '/profile', label: 'Profile' },
-  // { href: '/fantasy', label: 'Fantasy' },
+  { href: '/admin', label: 'Admin' },
 ];
 
 /** Site-wide navigation bar, rendered once in the root layout. Mobile-friendly:

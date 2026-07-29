@@ -1,9 +1,11 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import type { Hex } from 'viem';
 import { QUIZ_BANK, QuizQuestion } from './quiz.data';
 import { SubmitQuizDto } from './dto/submit-quiz.dto';
 import { CheckInVoucher, StreakSignerService } from './streak-signer.service';
-import { PrismaService } from '../prisma/prisma.service';
+import { QuizSubmission } from './quiz-submission.entity';
 
 /** Number of questions served per day. */
 const QUESTIONS_PER_DAY = 5;
@@ -50,7 +52,8 @@ export interface QuizResult {
 export class QuizService {
   constructor(
     private readonly signer: StreakSignerService,
-    private readonly prisma: PrismaService,
+    @InjectRepository(QuizSubmission)
+    private readonly submissions: Repository<QuizSubmission>,
   ) {}
 
   /** UTC day index — identical basis to the on-chain streak clock. */
@@ -73,26 +76,25 @@ export class QuizService {
   }
 
   async getTodayResult(address: string): Promise<QuizResult | undefined> {
-    const row = await this.prisma.quizSubmission.findUnique({
-      where: {
-        address_day: { address: address.toLowerCase(), day: this.getDayIndex() },
-      },
+    const row = await this.submissions.findOne({
+      where: { address: address.toLowerCase(), day: this.getDayIndex() },
     });
     return row ? this.rowToResult(row) : undefined;
   }
 
   /** Cumulative quiz points earned by an address across all days. */
   async getPoints(address: string): Promise<number> {
-    const agg = await this.prisma.quizSubmission.aggregate({
-      where: { address: address.toLowerCase() },
-      _sum: { score: true },
-    });
-    return agg._sum.score ?? 0;
+    const row = await this.submissions
+      .createQueryBuilder('q')
+      .select('COALESCE(SUM(q.score), 0)', 'sum')
+      .where('q.address = :address', { address: address.toLowerCase() })
+      .getRawOne<{ sum: string }>();
+    return Number(row?.sum ?? 0);
   }
 
   /** Days this address has played (submitted). */
   async getDaysPlayed(address: string): Promise<number> {
-    return this.prisma.quizSubmission.count({
+    return this.submissions.count({
       where: { address: address.toLowerCase() },
     });
   }
@@ -101,15 +103,17 @@ export class QuizService {
   async leaderboardEntries(): Promise<
     { address: string; points: number; daysPlayed: number }[]
   > {
-    const grouped = await this.prisma.quizSubmission.groupBy({
-      by: ['address'],
-      _sum: { score: true },
-      _count: { _all: true },
-    });
-    return grouped.map((g) => ({
+    const rows = await this.submissions
+      .createQueryBuilder('q')
+      .select('q.address', 'address')
+      .addSelect('COALESCE(SUM(q.score), 0)', 'points')
+      .addSelect('COUNT(*)', 'daysPlayed')
+      .groupBy('q.address')
+      .getRawMany<{ address: string; points: string; daysPlayed: string }>();
+    return rows.map((g) => ({
       address: g.address,
-      points: g._sum.score ?? 0,
-      daysPlayed: g._count._all,
+      points: Number(g.points),
+      daysPlayed: Number(g.daysPlayed),
     }));
   }
 
@@ -184,21 +188,19 @@ export class QuizService {
       checkIn: null, // minted fresh on the way out (not persisted)
     };
 
-    // Persist. `create` (not upsert) so a genuine race still keeps the first
+    // Persist. `insert` (not upsert) so a genuine race still keeps the first
     // graded submission for the day; a duplicate just replays the stored one.
     try {
-      await this.prisma.quizSubmission.create({
-        data: {
-          address,
-          day,
-          correct,
-          total: result.total,
-          baseScore,
-          speedBonus,
-          score: result.score,
-          eligibleForStreak,
-          answers: JSON.stringify(graded),
-        },
+      await this.submissions.insert({
+        address,
+        day,
+        correct,
+        total: result.total,
+        baseScore,
+        speedBonus,
+        score: result.score,
+        eligibleForStreak,
+        answers: JSON.stringify(graded),
       });
     } catch {
       const raced = await this.getTodayResult(address);

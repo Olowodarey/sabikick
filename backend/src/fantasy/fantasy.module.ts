@@ -1,11 +1,38 @@
 import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { FantasyController } from './fantasy.controller';
 import { FantasyService } from './fantasy.service';
+import { FantasyStoreService } from './fantasy-store.service';
+import { SquadSubmissionService } from './squad-submission.service';
+import { GameweekService } from './gameweek.service';
+import { StreakChainService } from './streak-chain.service';
+import { Player } from './entities/player.entity';
+import { FantasyEntry } from './entities/fantasy-entry.entity';
+import { FantasyDeadline } from './entities/fantasy-deadline.entity';
+import { PlayerGameweekResult } from './entities/player-gameweek-result.entity';
+import { SettlementModule } from '../settlement/settlement.module';
 
-/** Pure fantasy scoring engine. No controllers yet — squad persistence,
- *  transfer windows, and endpoints are the next Phase-2 step; this exposes the
- *  engine for the settlement service and future fantasy module to consume. */
+/** Fantasy engine + squad persistence/endpoints + the gameweek settle flow
+ *  (getField → scoreGameweek → settle). Imports SettlementModule to reuse its
+ *  SettlementService (no cycle: settlement never imports fantasy). */
 @Module({
-  providers: [FantasyService],
-  exports: [FantasyService],
+  imports: [
+    TypeOrmModule.forFeature([
+      Player,
+      FantasyEntry,
+      FantasyDeadline,
+      PlayerGameweekResult,
+    ]),
+    SettlementModule,
+  ],
+  controllers: [FantasyController],
+  providers: [
+    FantasyService,
+    FantasyStoreService,
+    SquadSubmissionService,
+    GameweekService,
+    StreakChainService,
+  ],
+  exports: [FantasyService, FantasyStoreService],
 })
 export class FantasyModule {}

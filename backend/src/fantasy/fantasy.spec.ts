@@ -44,8 +44,8 @@ describe('scorePlayerMatch', () => {
 // ---------------------------------------------------------------------------
 // squad scoring — 5-Aside helpers
 // ---------------------------------------------------------------------------
-function slot(id: string, position: SquadSlot['position'], price = 10): SquadSlot {
-  return { playerId: id, position, price };
+function slot(id: string, position: SquadSlot['position'], price = 7): SquadSlot {
+  return { playerId: id, position, price }; // 8×7 = 56 ≤ 60 (5-Aside base budget)
 }
 
 /** Valid 5-Aside squad: starters DEF,MID,FWD,MID,FWD + subs DEF,MID,FWD. */
@@ -93,6 +93,27 @@ describe('scoreSquad', () => {
     const s = scoreSquad(fiveASide(), results);
     expect(s.autoSubs).toEqual([]);
     expect(s.finalXI).toContain('f1'); // stays; nobody valid to come in
+  });
+
+  it('TRIPLE_CAPTAIN chip triples the captain instead of doubling', () => {
+    const results: Record<string, PlayerResult> = {
+      d1: R(90, 6), m1: R(90, 5), f1: R(90, 10), m2: R(90, 4), f2: R(90, 7),
+    };
+    const s = scoreSquad({ ...fiveASide(), chip: 'TRIPLE_CAPTAIN' }, results);
+    expect(s.captainApplied).toBe('f1');
+    expect(s.total).toBe(6 + 5 + 10 + 4 + 7 + 10 * 2); // captain f1 tripled
+  });
+
+  it('BENCH_BOOST chip counts every bench player and runs no auto-subs', () => {
+    const results: Record<string, PlayerResult> = {
+      d1: R(90, 6), m1: R(90, 5), f1: R(0, 0), m2: R(90, 4), f2: R(90, 7),
+      d2: R(90, 2), m3: R(90, 3), f3: R(90, 1), // whole bench scores
+    };
+    const s = scoreSquad({ ...fiveASide(), chip: 'BENCH_BOOST' }, results);
+    expect(s.autoSubs).toEqual([]); // no covering — everyone counts
+    expect(s.captainApplied).toBe('m1'); // captain f1 blanked, vice takes over
+    // XI (f1 = 0) + full bench + doubled vice m1
+    expect(s.total).toBe(6 + 5 + 0 + 4 + 7 + (2 + 3 + 1) + 5);
   });
 
   it('swaps the keeper in Classic when the starting GK does not play', () => {

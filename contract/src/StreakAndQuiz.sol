@@ -230,7 +230,8 @@ contract StreakAndQuiz is
     }
 
     /// @dev Grants auto milestone rewards when a streak reaches a threshold.
-    function _applyMilestones(address user, UserData storage u) internal {
+    ///      `virtual` so upgrades (V3) can add rewards (e.g. budget) on top.
+    function _applyMilestones(address user, UserData storage u) internal virtual {
         uint256 streak = u.currentStreak;
 
         if (streak == MILESTONE_FREE_ENTRY) {
