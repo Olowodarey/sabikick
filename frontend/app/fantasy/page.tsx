@@ -14,6 +14,7 @@ import {
   fetchBudget,
   fetchEntries,
   fetchPlayers,
+  fetchTripleCaptainStatus,
   requestSquadChallenge,
   submitSquad,
   type BudgetInfo,
@@ -21,6 +22,7 @@ import {
   type Player,
   type Position,
   type SquadPayload,
+  type TripleCaptainStatus,
 } from '@/lib/api';
 import { BudgetBoostCard } from '@/components/BudgetBoostCard';
 
@@ -94,6 +96,8 @@ export default function FantasyPage() {
   // Chips (one-shot boosts) + which the manager has already spent this season.
   const [chip, setChip] = useState<ChipId>('NONE');
   const [usedChips, setUsedChips] = useState<Set<ChipId>>(new Set());
+  // Triple Captain is multi-use (up to a 2/season allowance), tracked separately.
+  const [tc, setTc] = useState<TripleCaptainStatus | null>(null);
   // Guided auto-pick modal + whether the manager already has a saved squad
   // (drives the "build your first squad" welcome banner).
   const [showGuide, setShowGuide] = useState(false);
@@ -105,8 +109,10 @@ export default function FantasyPage() {
     if (!address) {
       setUsedChips(new Set());
       setHasSavedEntry(null);
+      setTc(null);
       return;
     }
+    fetchTripleCaptainStatus(address).then(setTc).catch(() => setTc(null));
     fetchEntries(address)
       .then((entries) => {
         const used = new Set<ChipId>();
@@ -198,7 +204,17 @@ export default function FantasyPage() {
   if (!captainId) errors.push('Pick a captain.');
   if (!viceId) errors.push('Pick a vice-captain.');
   if (captainId && captainId === viceId) errors.push('Captain and vice must differ.');
-  if (chip !== 'NONE' && usedChips.has(chip)) errors.push(`${chipLabel(chip)} already used this season.`);
+  // Triple Captain: allowed while plays remain (2/season). Other chips: once/season.
+  const tcExhausted = tc ? tc.remaining <= 0 : usedChips.has('TRIPLE_CAPTAIN');
+  if (chip === 'TRIPLE_CAPTAIN' && tcExhausted) {
+    errors.push(
+      tc && tc.allowance === 0
+        ? 'No Triple Captain — earn one at a 30-day streak or buy one in the Shop.'
+        : 'No Triple Captain plays left this season.',
+    );
+  } else if (chip === 'BENCH_BOOST' && usedChips.has('BENCH_BOOST')) {
+    errors.push('Bench Boost already used this season.');
+  }
   const valid = errors.length === 0;
 
   function add(p: Player) {
@@ -435,21 +451,34 @@ export default function FantasyPage() {
                   <span className="mb-1.5 block text-xs uppercase tracking-wide text-muted">Chip · one-shot boost</span>
                   <div className="flex flex-wrap gap-2">
                     <ChipButton active={chip === 'NONE'} onClick={() => setChip('NONE')} label="No chip" />
-                    {CHIPS.map((c) => (
-                      <ChipButton
-                        key={c.id}
-                        active={chip === c.id}
-                        used={usedChips.has(c.id)}
-                        onClick={() => setChip(c.id)}
-                        label={c.label}
-                        title={c.description}
-                      />
-                    ))}
+                    {CHIPS.map((c) => {
+                      const isTc = c.id === 'TRIPLE_CAPTAIN';
+                      const used = isTc
+                        ? (tc ? tc.remaining <= 0 : usedChips.has(c.id))
+                        : usedChips.has(c.id);
+                      const label = isTc && tc && tc.allowance !== null
+                        ? `${c.label} (${tc.remaining} left)`
+                        : c.label;
+                      return (
+                        <ChipButton
+                          key={c.id}
+                          active={chip === c.id}
+                          used={used}
+                          onClick={() => setChip(c.id)}
+                          label={label}
+                          title={c.description}
+                        />
+                      );
+                    })}
                   </div>
                   {chip !== 'NONE' && (
                     <p className="mt-2 text-xs text-muted">
                       {CHIPS.find((c) => c.id === chip)?.description}{' '}
-                      <span className="text-volt">One use per season.</span>
+                      {chip === 'TRIPLE_CAPTAIN' ? (
+                        <span className="text-volt">Up to 2 per season · <Link href="/store" className="underline underline-offset-4">get more →</Link></span>
+                      ) : (
+                        <span className="text-volt">One use per season.</span>
+                      )}
                     </p>
                   )}
                 </div>

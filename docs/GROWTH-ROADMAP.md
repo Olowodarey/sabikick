@@ -146,13 +146,15 @@ Two **separate** reward systems that layer, never overlap:
     - Per-user `nonce` single-use replay guard; expiry via `deadline`; voucher bound to
       the redeemer's address. **9 unit tests pass** (`BudgetBoostVoucher.t.sol`); full
       suite 95/95 green. Upgrade script `script/UpgradeV4.s.sol`.
+  - **✅ Contract DEPLOYED:** `redeemBudgetBoost` is live on Celo Sepolia — the proxy was
+    upgraded straight to **V5** (which inherits V4) on 2026-07-29, so no separate V4 deploy
+    was needed.
   - **⬜ STILL TO WIRE (off-chain, no contract left):**
     - **Backend:** a signer service that issues the `BudgetBoostVoucher` signature after
       verifying the wallet earned an unredeemed reward, + a `pass_redemptions` table for
       which vouchers/nonces were issued. (Mirror `StreakSignerService` / `CheckInVoucher`.)
     - **Frontend:** a "Redeem" button on unlocked `/season` tiers → call
       `redeemBudgetBoost` and send the tx.
-    - **Deploy:** run `UpgradeV4.s.sol` against the proxy on Celo Sepolia.
   - **Chips:** chip vouchers are off-chain (chips are played, not bought) — only the
     **budget-boost** voucher needed the contract, which is now done.
   - **Memory rule honored:** V1/V2/V3 `.sol` kept; V4 inherits them. See
@@ -226,6 +228,15 @@ Both feed the Season Pass; neither touches the fantasy-only competitive leaderbo
   - **Scope note:** protects the **off-chain SabiKick show-up streak** (and its ladders /
     Season Pass XP). Shielding the **on-chain** contract streak (which drives budget
     boost) needs the same signed-grant contract work as **P3.2** — flagged there.
+  - **⚠️ UI SUPERSEDED (2026-07-29):** the streak was decoupled from the quiz and moved to
+    a dedicated **`/streak`** page whose hero is the **on-chain** streak (marked via a new
+    quiz-free `POST /quiz/checkin`). `components/DailyRewards.tsx` (which held the two-track
+    ladder + freeze panel on `/play`) was **deleted** — its off-chain show-up model
+    conflicts with the on-chain streak. The **backend freeze logic + `GET /quiz/streaks` +
+    `POST /quiz/freeze` still exist** but are UI-less. Re-surface the freeze on `/streak`
+    only once the **on-chain streak freeze** contract path exists (P3.2-style signed grant),
+    since a freeze must protect the on-chain streak the page shows. The **sharp streak** is
+    preserved as a card on `/streak`.
   - **Effort:** M
 
 - [ ] **P4.3 — "Match Prediction of the Day"**
@@ -249,6 +260,30 @@ Both feed the Season Pass; neither touches the fantasy-only competitive leaderbo
 - [ ] **P5.2 — Derby-week / themed tournaments**
   - **Why:** Ties contests to the real football calendar → topical, recurring hype.
   - **Effort:** M
+
+---
+
+## Extra — Double Triple Captain (2 per season) ✅ DONE
+
+- [x] **Triple Captain becomes an ownable, 2-per-season entitlement**
+  - **Why:** Adds a "get one free / buy the second" tension football fans love, without
+    breaking fairness — hard-capped at 2, however you get them.
+  - **✅ Contract — `StreakAndQuizV5` (upgrade-safe from V4):**
+    - Season-scoped `tripleCaptainCredits(user)` (0..2). Free via
+      `claimStreakTripleCaptain()` (reads on-chain `longestStreak >= 30`, once/season);
+      paid via `buyTripleCaptain()` (cUSD to treasury). Both share the **2/season cap**.
+    - `setTripleCaptainSeason(epoch)` resets everyone (owner) — bump in lockstep with the
+      backend season. **10 unit tests; full suite 105/105.** `script/UpgradeV5.s.sol`.
+  - **✅ Backend:** `StreakChainService.tripleCaptainCredits` (null pre-V5 → legacy
+    once-per-season fallback); squad submission enforces plays ≤ allowance ≤ 2, windowed
+    to the active season; `GET /fantasy/triple-captain/:address` returns allowance/played/left.
+  - **✅ Frontend:** `TripleCaptainCard` in the Shop (claim-free + buy-with-cUSD + credits);
+    the `/fantasy` chip picker shows "Triple Captain (N left)" and blocks when exhausted.
+  - **✅ DEPLOYED** to Celo Sepolia (proxy `0x434C…531E`, 2026-07-29): now on **V5**
+    (inherits V4, so `redeemBudgetBoost` is also live). Init: price 1 cUSD, season 1.
+    Prior state (owner, quizSigner, budget-boost price) preserved.
+  - **Operational reminder:** each new season, call `setTripleCaptainSeason(epoch)` on-chain
+    in lockstep with creating the backend Season, so allowances reset together.
 
 ---
 

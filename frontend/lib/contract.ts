@@ -78,6 +78,44 @@ export const STREAK_ABI = [
     outputs: [],
   },
   {
+    // V5: Triple Captain credits held this season (0..2).
+    type: 'function',
+    name: 'tripleCaptainCredits',
+    stateMutability: 'view',
+    inputs: [{ name: 'user', type: 'address' }],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'tripleCaptainFreeClaimed',
+    stateMutability: 'view',
+    inputs: [{ name: 'user', type: 'address' }],
+    outputs: [{ name: '', type: 'bool' }],
+  },
+  {
+    type: 'function',
+    name: 'tripleCaptainPrice',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    // V5: claim the FREE Triple Captain earned by a 30-day streak.
+    type: 'function',
+    name: 'claimStreakTripleCaptain',
+    stateMutability: 'nonpayable',
+    inputs: [],
+    outputs: [],
+  },
+  {
+    // V5: buy one Triple Captain with cUSD (needs USDm approval to this contract).
+    type: 'function',
+    name: 'buyTripleCaptain',
+    stateMutability: 'nonpayable',
+    inputs: [],
+    outputs: [],
+  },
+  {
     type: 'event',
     name: 'DailyCheckIn',
     inputs: [
@@ -91,6 +129,9 @@ export const STREAK_ABI = [
   { type: 'error', name: 'InvalidQuizSignature', inputs: [] },
   { type: 'error', name: 'SignatureExpired', inputs: [] },
   { type: 'error', name: 'WrongDay', inputs: [] },
+  { type: 'error', name: 'TripleCaptainAtCap', inputs: [] },
+  { type: 'error', name: 'StreakTooShort', inputs: [] },
+  { type: 'error', name: 'FreeTripleCaptainAlreadyClaimed', inputs: [] },
 ] as const;
 
 /** Decoded shape of a `users(address)` read. */

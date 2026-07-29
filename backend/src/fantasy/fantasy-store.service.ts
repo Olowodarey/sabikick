@@ -120,10 +120,10 @@ export class FantasyStoreService {
 
   /** Chips a manager has already played, keyed by (gameweek, format) so the
    *  caller can allow re-saving the same entry while blocking chip reuse
-   *  elsewhere. Excludes NONE. */
+   *  elsewhere. `createdAt` lets the caller window plays to a season. Excludes NONE. */
   async listUsedChips(
     userId: string,
-  ): Promise<{ chip: ChipId; gameweek: number; format: FormatId }[]> {
+  ): Promise<{ chip: ChipId; gameweek: number; format: FormatId; createdAt: Date }[]> {
     const rows = await this.entries.find({
       where: { userId: userId.toLowerCase() },
     });
@@ -133,6 +133,7 @@ export class FantasyStoreService {
         chip: r.chip as ChipId,
         gameweek: r.gameweek,
         format: r.format as FormatId,
+        createdAt: r.createdAt,
       }));
   }
 

@@ -11,6 +11,7 @@ import { FantasyEntry } from './entities/fantasy-entry.entity';
 import { FantasyDeadline } from './entities/fantasy-deadline.entity';
 import { PlayerGameweekResult } from './entities/player-gameweek-result.entity';
 import { SettlementModule } from '../settlement/settlement.module';
+import { SeasonModule } from '../season/season.module';
 
 /** Fantasy engine + squad persistence/endpoints + the gameweek settle flow
  *  (getField → scoreGameweek → settle). Imports SettlementModule to reuse its
@@ -24,6 +25,7 @@ import { SettlementModule } from '../settlement/settlement.module';
       PlayerGameweekResult,
     ]),
     SettlementModule,
+    SeasonModule,
   ],
   controllers: [FantasyController],
   providers: [

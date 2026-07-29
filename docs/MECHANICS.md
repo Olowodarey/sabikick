@@ -172,13 +172,24 @@ only the trusted `quizSigner` is accepted, the voucher is bound to *your* addres
 
 ## 5. Chips — one-shot tactical boosts
 
-Played on a single gameweek, **once per season** each (signed into the squad submission,
-enforced server-side):
+Played on a single gameweek (signed into the squad submission, enforced server-side):
 
-- **🃏 Triple Captain** — your captain scores **3×** instead of 2×.
-- **🃏 Bench Boost** — every bench player's points **count** (no auto-subs).
+- **🃏 Triple Captain** — your captain scores **3×** instead of 2×. You can hold **up to 2
+  per season**: one **free** by completing a **30-day streak**, and/or one **bought** with
+  cUSD — hard-capped at 2 however you get them (on-chain, `StreakAndQuizV5`).
+- **🃏 Bench Boost** — every bench player's points **count** (no auto-subs). **Once per season.**
 
-Earned via streaks / Season Pass — the "sharp play earns weapons" idea.
+```mermaid
+flowchart LR
+    subgraph GET["Get a Triple Captain (max 2 / season)"]
+      FREE[🔥 30-day streak\nclaimStreakTripleCaptain] --> CREDITS
+      BUY[💳 cUSD\nbuyTripleCaptain] --> CREDITS
+    end
+    CREDITS[tripleCaptainCredits 0..2] --> PLAY[Play on a gameweek\nserver checks plays < credits]
+```
+
+Triple Captain shows **"(N left)"** in the squad chip picker and is blocked when you're out;
+buy or claim more in the **Shop**.
 
 ---
 
@@ -231,7 +242,8 @@ flowchart LR
 | Daily quiz + streaks | `quiz/` (`quiz-rewards.ts`) | `/play`, `DailyRewards.tsx` | `StreakAndQuizV2` |
 | Budget Boost | `fantasy/streak-chain.service.ts` | `BudgetBoostCard.tsx`, `/store` | `StreakAndQuizV3` |
 | Boost vouchers | *(signer — to wire)* | *(redeem button — to wire)* | **`StreakAndQuizV4`** |
-| Chips | `fantasy/chips.ts` | `/fantasy` | — |
+| Chips (Bench Boost) | `fantasy/chips.ts` | `/fantasy` | — |
+| Triple Captain (2/season) | `fantasy/squad-submission.service.ts` | `TripleCaptainCard.tsx`, `/store`, `/fantasy` | **`StreakAndQuizV5`** |
 | Season Pass | `season/` | `/season` | — |
 | Rivals | `rivals/` | `/rivals` | — |
 | Leaderboards | `leaderboard/` | `/leaderboard` | `TournamentPool` |

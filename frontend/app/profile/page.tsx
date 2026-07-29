@@ -1,14 +1,14 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { useAccount, useReadContract, useSignMessage } from 'wagmi';
+import { useAccount, useSignMessage } from 'wagmi';
 import {
   fetchProfile,
   requestUsernameChallenge,
   saveUsername,
   type Profile,
 } from '@/lib/api';
-import { STREAK_ABI, STREAK_ADDRESS } from '@/lib/contract';
 
 export default function ProfilePage() {
   const { address, isConnected } = useAccount();
@@ -19,20 +19,6 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-
-  // On-chain streak/reward stats.
-  const { data: user } = useReadContract({
-    address: STREAK_ADDRESS,
-    abi: STREAK_ABI,
-    functionName: 'users',
-    args: address ? [address] : undefined,
-    query: { enabled: !!address },
-  });
-
-  const currentStreak = user ? Number(user[0]) : undefined;
-  const longestStreak = user ? Number(user[2]) : undefined;
-  const vouchers = user ? Number(user[3]) : undefined;
-  const shields = user ? Number(user[4]) : undefined;
 
   useEffect(() => {
     if (!address) return;
@@ -116,14 +102,22 @@ export default function ProfilePage() {
               </p>
             </section>
 
-            {/* Stats */}
-            <section className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <Stat label="Current streak" value={currentStreak ?? '—'} accent />
-              <Stat label="Longest streak" value={longestStreak ?? '—'} />
-              <Stat label="Quiz points" value={profile?.quizPoints ?? '—'} />
+            {/* Streak — lives on its own page; quick link here. */}
+            <Link
+              href="/streak"
+              className="flex items-center justify-between rounded-xl border border-volt/40 bg-volt/10 p-5 transition hover:bg-volt/15"
+            >
+              <div>
+                <p className="font-semibold text-volt">🔥 Your streak &amp; rewards</p>
+                <p className="text-xs text-muted">Mark today, track milestones, claim rewards — no quiz needed.</p>
+              </div>
+              <span className="text-volt">→</span>
+            </Link>
+
+            {/* Quiz stats */}
+            <section className="grid grid-cols-2 gap-3">
+              <Stat label="Quiz points" value={profile?.quizPoints ?? '—'} accent />
               <Stat label="Days played" value={profile?.daysPlayed ?? '—'} />
-              <Stat label="Transfer vouchers" value={vouchers ?? '—'} />
-              <Stat label="Streak shields" value={shields ?? '—'} />
             </section>
           </div>
         )}

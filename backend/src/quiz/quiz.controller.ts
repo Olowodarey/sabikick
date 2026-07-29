@@ -1,9 +1,17 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { IsEthereumAddress } from 'class-validator';
 import { QuizService } from './quiz.service';
 import { SubmitQuizDto } from './dto/submit-quiz.dto';
 
-class FreezeDto {
+class AddressDto {
   @IsEthereumAddress()
   address!: string;
 }
@@ -21,8 +29,19 @@ export class QuizController {
   /** Spend a freeze token to shield the missed day threatening the show-up
    *  streak. Returns the refreshed streaks. */
   @Post('freeze')
-  freeze(@Body() dto: FreezeDto) {
+  freeze(@Body() dto: AddressDto) {
     return this.quiz.applyFreeze(dto.address);
+  }
+
+  /** Issue a signed daily check-in voucher WITHOUT requiring the quiz — for the
+   *  Streak page's "Mark today" button. Submit it to submitDailyQuiz on-chain. */
+  @Post('checkin')
+  async checkin(@Body() dto: AddressDto) {
+    const voucher = await this.quiz.signDailyCheckIn(dto.address);
+    if (!voucher) {
+      throw new ServiceUnavailableException('Check-in signing is not configured.');
+    }
+    return voucher;
   }
 
   /** Today's 5 questions (no answers). If `address` is passed, also reports

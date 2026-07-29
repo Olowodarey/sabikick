@@ -237,6 +237,16 @@ export class QuizService {
     }));
   }
 
+  /** Sign a plain daily check-in voucher for `address` (today), with NO quiz
+   *  required. The streak-vs-quiz coupling is only a backend policy — the
+   *  contract just verifies the signer — so this lets a manager stamp their
+   *  streak straight from the Streak page when they haven't time for the quiz.
+   *  Returns null if the signer isn't configured. Double check-ins are rejected
+   *  on-chain (`AlreadyCheckedInToday`). */
+  async signDailyCheckIn(address: string): Promise<CheckInVoucher | null> {
+    return this.signer.signCheckIn(address as Hex, this.getDayIndex());
+  }
+
   /** Returns a copy of `result` with a freshly-signed check-in voucher when the
    *  player is eligible (answered all 5). Vouchers are short-lived, so we mint a
    *  new one each time rather than persist a stale signature. */

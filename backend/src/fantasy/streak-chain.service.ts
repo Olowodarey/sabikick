@@ -1,11 +1,19 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { createPublicClient, http, type Hex, type PublicClient } from 'viem';
 
-/** Just the V3 budget-boost read the fantasy budget needs. */
+/** The on-chain reads the fantasy layer needs: V3 budget boost + V5 Triple
+ *  Captain credits. */
 const STREAK_ABI = [
   {
     type: 'function',
     name: 'budgetBoostBps',
+    stateMutability: 'view',
+    inputs: [{ name: 'user', type: 'address' }],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'tripleCaptainCredits',
     stateMutability: 'view',
     inputs: [{ name: 'user', type: 'address' }],
     outputs: [{ name: '', type: 'uint256' }],
@@ -51,6 +59,29 @@ export class StreakChainService {
         `budgetBoostBps read failed: ${e instanceof Error ? e.message : String(e)}`,
       );
       return 0;
+    }
+  }
+
+  /**
+   * A manager's season-scoped Triple Captain credits (0..2), from V5. Returns
+   * `null` when the read fails — which includes the contract not yet being on
+   * V5 — so callers can fall back to the legacy once-per-season chip rule until
+   * the upgrade is deployed (fail-open to old behavior, not fail-closed).
+   */
+  async tripleCaptainCredits(user: string): Promise<number | null> {
+    if (!this.address) return null;
+    try {
+      const credits = await this.client.readContract({
+        address: this.address,
+        abi: STREAK_ABI,
+        functionName: 'tripleCaptainCredits',
+        args: [user as Hex],
+      });
+      return Number(credits);
+    } catch {
+      // Not on V5 yet (or RPC hiccup) — signal "unknown" so the caller keeps the
+      // pre-V5 once-per-season behavior instead of blocking all Triple Captains.
+      return null;
     }
   }
 }

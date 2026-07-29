@@ -107,6 +107,12 @@ export class FantasyController {
     return this.submission.effectiveBudget(address, format as FormatId);
   }
 
+  /** A manager's Triple Captain standing this season (allowance / played / left). */
+  @Get('triple-captain/:address')
+  tripleCaptain(@Param('address') address: string) {
+    return this.submission.tripleCaptainStatus(address);
+  }
+
   /** All of a manager's entries. */
   @Get('entries/:address')
   entries(@Param('address') address: string) {

@@ -93,6 +93,19 @@ export async function fetchQuizStreaks(address: string): Promise<QuizStreaks> {
   return res.json();
 }
 
+/** Get a signed daily check-in voucher WITHOUT doing the quiz (for the Streak
+ *  page's "Mark today" button). Submit day/deadline/signature to the contract. */
+export async function fetchCheckInVoucher(address: string): Promise<CheckInVoucher> {
+  const res = await fetch(`${BASE}/quiz/checkin`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ address }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(errMsg(data));
+  return data;
+}
+
 /** Spend a freeze token to shield the missed day threatening the show-up streak. */
 export async function applyStreakFreeze(address: string): Promise<QuizStreaks> {
   const res = await fetch(`${BASE}/quiz/freeze`, {
@@ -234,6 +247,26 @@ export async function fetchBudget(
     cache: 'no-store',
   });
   if (!res.ok) throw new Error(`budget failed: ${res.status}`);
+  return res.json();
+}
+
+export interface TripleCaptainStatus {
+  /** On-chain season credits (0..2), or null pre-V5. */
+  allowance: number | null;
+  /** Triple Captain plays used this season. */
+  played: number;
+  /** How many more Triple Captain plays are available. */
+  remaining: number;
+}
+
+/** A manager's Triple Captain standing this season (allowance / played / left). */
+export async function fetchTripleCaptainStatus(
+  address: string,
+): Promise<TripleCaptainStatus> {
+  const res = await fetch(`${BASE}/fantasy/triple-captain/${address}`, {
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(`triple-captain failed: ${res.status}`);
   return res.json();
 }
 

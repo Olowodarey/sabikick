@@ -9,8 +9,9 @@ import {
   type LeaderboardEntry,
   type LeaderboardPeriod,
 } from '@/lib/api';
+import { SeasonPass } from '@/components/SeasonPass';
 
-type Tab = 'fantasy' | 'quiz';
+type Tab = 'fantasy' | 'quiz' | 'pass';
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const medal = (rank: number) => (rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : null);
 
@@ -23,14 +24,19 @@ export default function LeaderboardPage() {
     <main className="min-h-screen bg-navy text-ice px-5 py-10 md:py-16">
       <div className="mx-auto w-full max-w-2xl">
         <header className="mb-5">
-          <h1 className="display text-4xl text-volt">Leaderboard</h1>
+          <h1 className="display text-4xl text-volt">Standings</h1>
           <p className="mt-1 text-sm text-muted">
-            Fantasy skill wins the cUSD prizes. Quiz points are the training-ground board.
+            Fantasy skill wins the cUSD prizes. Quiz is the training-ground board. The Season Pass
+            rewards everyone who plays.
           </p>
         </header>
 
-        <div className="mb-5 inline-flex rounded-lg border border-line bg-navy2 p-1">
-          {(['fantasy', 'quiz'] as Tab[]).map((t) => (
+        <div className="mb-5 inline-flex flex-wrap rounded-lg border border-line bg-navy2 p-1">
+          {([
+            ['fantasy', '⚽ Fantasy'],
+            ['quiz', '🧠 Quiz'],
+            ['pass', '🎫 Season Pass'],
+          ] as [Tab, string][]).map(([t, label]) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -38,12 +44,14 @@ export default function LeaderboardPage() {
                 tab === t ? 'bg-volt text-navy' : 'text-muted hover:text-ice'
               }`}
             >
-              {t === 'fantasy' ? '⚽ Fantasy' : '🧠 Quiz'}
+              {label}
             </button>
           ))}
         </div>
 
-        {tab === 'fantasy' ? <FantasyBoardView me={me} /> : <QuizBoardView me={me} />}
+        {tab === 'fantasy' && <FantasyBoardView me={me} />}
+        {tab === 'quiz' && <QuizBoardView me={me} />}
+        {tab === 'pass' && <SeasonPass />}
       </div>
     </main>
   );

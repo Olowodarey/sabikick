@@ -3,8 +3,10 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
+import { useAccount, useReadContract } from 'wagmi';
 import { ConnectButton } from '@/components/ConnectButton';
 import { useIsAdmin } from '@/lib/admin';
+import { STREAK_ABI, STREAK_ADDRESS } from '@/lib/contract';
 
 /** Global nav links. Add new app routes here.
  *  - `adminOnly` links only render for the backend-configured admin wallet.
@@ -19,11 +21,11 @@ const LINKS: {
   { href: '/play', label: 'Play' },
   { href: '/fantasy', label: 'Pick Squad' },
   { href: '/store', label: 'Shop' },
-  { href: '/season', label: 'Season' },
   { href: '/tournaments', label: 'Tournaments' },
   { href: '/rivals', label: 'Rivals' },
   { href: '/rooms', label: 'Leagues' },
-  { href: '/leaderboard', label: 'Leaderboard' },
+  { href: '/leaderboard', label: 'Standings' },
+  { href: '/about', label: 'About' },
   { href: '/rules', label: 'Rules' },
   { href: '/profile', label: 'Profile', slot: 'right' },
   { href: '/admin', label: 'Admin', adminOnly: true, slot: 'right' },
@@ -68,9 +70,10 @@ export function Navbar() {
           ))}
         </div>
 
-        {/* Right edge — profile/admin + Connect (desktop) / Connect + menu (mobile) */}
+        {/* Right edge — streak pill + profile/admin + Connect (desktop) / streak + Connect + menu (mobile) */}
         <div className="justify-self-end">
           <div className="hidden items-center gap-5 lg:flex">
+            <StreakPill active={isActive('/streak')} />
             {rightLinks.map((l) => (
               <NavLink key={l.href} href={l.href} active={isActive(l.href)}>
                 {l.label}
@@ -80,6 +83,7 @@ export function Navbar() {
           </div>
 
           <div className="flex items-center gap-3 lg:hidden">
+            <StreakPill active={isActive('/streak')} />
             <ConnectButton />
             <button
               type="button"
@@ -115,6 +119,37 @@ export function Navbar() {
         </div>
       )}
     </nav>
+  );
+}
+
+/** Connected-only 🔥 streak pill sitting by Profile — glanceable current streak,
+ *  taps through to the full Streak page. Hidden (renders null) during SSR / when
+ *  disconnected, so there's no hydration mismatch. */
+function StreakPill({ active }: { active: boolean }) {
+  const { address, isConnected } = useAccount();
+  const { data: user } = useReadContract({
+    address: STREAK_ADDRESS,
+    abi: STREAK_ABI,
+    functionName: 'users',
+    args: address ? [address] : undefined,
+    query: { enabled: !!address },
+  });
+  if (!isConnected) return null;
+  const streak = user ? Number(user[0]) : 0;
+
+  return (
+    <Link
+      href="/streak"
+      aria-label={`Your streak: ${streak} days`}
+      aria-current={active ? 'page' : undefined}
+      title="Your streak — mark today"
+      className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-sm font-bold transition ${
+        active ? 'border-volt bg-volt/15 text-volt' : 'border-line text-ice hover:border-volt/50'
+      }`}
+    >
+      <span aria-hidden="true">🔥</span>
+      <span className="tabular-nums">{streak}</span>
+    </Link>
   );
 }
 

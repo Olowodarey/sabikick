@@ -12,6 +12,7 @@ import {
   type ChipId,
 } from '@/lib/api';
 import { BudgetBoostCard } from '@/components/BudgetBoostCard';
+import { TripleCaptainCard } from '@/components/TripleCaptainCard';
 
 type FormatId = 'FIVE_ASIDE' | 'CLASSIC';
 const FORMATS: { id: FormatId; label: string; base: number }[] = [
@@ -117,12 +118,16 @@ export default function StorePage() {
                 <BudgetBoostCard address={address} boostBps={boostBps} baseBudget={cfg.base} onBought={refreshBudget} />
               )}
 
-              {/* Shelf 2 — Chips (earned, one use per season). */}
+              {/* Shelf 2 — Triple Captain (free at 30-day streak OR buy; max 2/season). */}
+              {address && <TripleCaptainCard address={address} onChanged={refreshChips} />}
+
+              {/* Shelf 3 — Chips (earned, one use per season). */}
               <section className="rounded-xl border border-line bg-navy2 p-4">
                 <h3 className="font-semibold">Chips</h3>
                 <p className="mt-0.5 text-xs text-muted">One-shot boosts — one use each per season. Play them on your squad before the deadline.</p>
                 <div className="mt-3 flex flex-col gap-2">
-                  {CHIPS.map((c) => {
+                  {/* Triple Captain has its own shelf (2/season) — exclude it here. */}
+                  {CHIPS.filter((c) => c.id !== 'TRIPLE_CAPTAIN').map((c) => {
                     const spent = usedChips.has(c.id);
                     return (
                       <div key={c.id} className="rounded-lg border border-line bg-navy p-3">
