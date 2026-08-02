@@ -4,7 +4,7 @@ pragma solidity 0.8.28;
 import {Test} from "forge-std/Test.sol";
 import {Upgrades} from "openzeppelin-foundry-upgrades/Upgrades.sol";
 
-import {StreakAndQuiz} from "../../src/StreakAndQuiz.sol";
+import {StreakAndQuiz} from "../../src/legacy/StreakAndQuiz.sol";
 import {MockERC20} from "../mocks/MockERC20.sol";
 
 /// @notice Shared fixture for the StreakAndQuiz test suite: deploys the contract

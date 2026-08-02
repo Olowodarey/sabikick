@@ -64,6 +64,42 @@ export const STREAK_ABI = [
   },
   {
     type: 'function',
+    name: 'penaltyFee',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  // --- Owner-only price setters (shop pricing) ---
+  {
+    type: 'function',
+    name: 'setBudgetBoostStepPrice',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'price', type: 'uint256' }],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'setTripleCaptainPrice',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'price', type: 'uint256' }],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'setEmergencyTransferPrice',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'price', type: 'uint256' }],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'setPenaltyFee',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'fee', type: 'uint256' }],
+    outputs: [],
+  },
+  {
+    type: 'function',
     name: 'MAX_BUDGET_BOOST_BPS',
     stateMutability: 'view',
     inputs: [],
@@ -128,6 +164,41 @@ export const STREAK_ABI = [
     outputs: [],
   },
   {
+    // V6: whether the PAID budget-boost sale is open (hard on-chain gate).
+    type: 'function',
+    name: 'boostSaleOpen',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'bool' }],
+  },
+  {
+    // V6: owner opens/closes the budget-boost sale (the "drop").
+    type: 'function',
+    name: 'setBoostSaleOpen',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'open', type: 'bool' }],
+    outputs: [],
+  },
+  {
+    // V6: on-chain quiz acknowledgement (backend-signed; no answer data).
+    type: 'function',
+    name: 'submitQuiz',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'day', type: 'uint256' },
+      { name: 'deadline', type: 'uint256' },
+      { name: 'signature', type: 'bytes' },
+    ],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'quizzedToday',
+    stateMutability: 'view',
+    inputs: [{ name: 'user', type: 'address' }],
+    outputs: [{ name: '', type: 'bool' }],
+  },
+  {
     // Emergency (paid) transfer: spends a voucher if held, else charges USDm.
     // The paid path for fantasy transfers beyond the free weekly allowance.
     type: 'function',
@@ -171,6 +242,11 @@ export const STREAK_ABI = [
   { type: 'error', name: 'VoucherExpired', inputs: [] },
   { type: 'error', name: 'VoucherAlreadyRedeemed', inputs: [] },
   { type: 'error', name: 'InvalidVoucherSignature', inputs: [] },
+  { type: 'error', name: 'BoostSaleClosed', inputs: [] },
+  { type: 'error', name: 'AlreadyQuizzedToday', inputs: [] },
+  { type: 'error', name: 'QuizAckExpired', inputs: [] },
+  { type: 'error', name: 'WrongQuizDay', inputs: [] },
+  { type: 'error', name: 'InvalidQuizAckSignature', inputs: [] },
 ] as const;
 
 /** Decoded shape of a `users(address)` read. */

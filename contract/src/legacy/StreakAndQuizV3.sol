@@ -58,7 +58,11 @@ contract StreakAndQuizV3 is StreakAndQuizV2 {
 
     /// @notice Buy one +5% budget step with cUSD (to the treasury). Reverts at
     ///         the +15% cap. Steps are fixed, so this always adds exactly 5%.
-    function buyBudgetBoost() external nonReentrant {
+    /// @dev    `public virtual` (was external) so a later upgrade can wrap it with
+    ///         a sale gate and still `super.buyBudgetBoost()` — same extension
+    ///         pattern as V1's virtual `submitDailyQuiz` / `_applyMilestones`. No
+    ///         storage impact; the deployed layout is unchanged.
+    function buyBudgetBoost() public virtual nonReentrant {
         uint256 cur = budgetBoostBps[msg.sender];
         if (cur >= MAX_BUDGET_BOOST_BPS) revert BudgetBoostAtCap();
 

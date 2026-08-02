@@ -2,7 +2,7 @@
 pragma solidity 0.8.28;
 
 import {StreakTestBase} from "./StreakTestBase.sol";
-import {StreakAndQuiz} from "../../src/StreakAndQuiz.sol";
+import {StreakAndQuiz} from "../../src/legacy/StreakAndQuiz.sol";
 
 /// @notice Tests for useEmergencyTransfer() — the out-of-window player-transfer
 ///         purchase the fantasy app spends. Covers each path separately:

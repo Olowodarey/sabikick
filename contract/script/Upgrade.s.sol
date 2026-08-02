@@ -4,7 +4,7 @@ pragma solidity 0.8.28;
 import {Script} from "forge-std/Script.sol";
 import {console} from "forge-std/console.sol";
 import {Upgrades} from "openzeppelin-foundry-upgrades/Upgrades.sol";
-import {StreakAndQuizV2} from "../src/StreakAndQuizV2.sol";
+import {StreakAndQuizV2} from "../src/legacy/StreakAndQuizV2.sol";
 
 /// @notice Upgrades the deployed StreakAndQuiz proxy to StreakAndQuizV2
 ///         (signature-gated check-ins). The plugin validates storage-layout

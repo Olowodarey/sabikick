@@ -2,8 +2,8 @@
 pragma solidity 0.8.28;
 
 import {StreakTestBase} from "./StreakTestBase.sol";
-import {StreakAndQuiz} from "../../src/StreakAndQuiz.sol";
-import {StreakAndQuizV2} from "../../src/StreakAndQuizV2.sol";
+import {StreakAndQuiz} from "../../src/legacy/StreakAndQuiz.sol";
+import {StreakAndQuizV2} from "../../src/legacy/StreakAndQuizV2.sol";
 import {Upgrades} from "openzeppelin-foundry-upgrades/Upgrades.sol";
 import {UUPSUpgradeable} from "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";

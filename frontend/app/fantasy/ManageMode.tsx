@@ -370,6 +370,16 @@ export function ManageMode({
 
 /* ---- lineup editing ------------------------------------------------- */
 
+/** FPL formation rules per format — the XI size, whether a keeper is required,
+ *  and the per-position minimums a valid starting XI must satisfy. */
+const FORMAT_RULES: Record<
+  'FIVE_ASIDE' | 'CLASSIC',
+  { starterCount: number; hasGK: boolean; minStarters: Record<Position, number> }
+> = {
+  FIVE_ASIDE: { starterCount: 5, hasGK: false, minStarters: { GK: 0, DEF: 1, MID: 1, FWD: 1 } },
+  CLASSIC: { starterCount: 11, hasGK: true, minStarters: { GK: 1, DEF: 3, MID: 2, FWD: 1 } },
+};
+
 function LineupPanel({
   address,
   squad,
@@ -383,8 +393,20 @@ function LineupPanel({
   sign: Signer;
   onChanged: () => void;
 }) {
+  const rules = FORMAT_RULES[squad.format];
+  const byId = useMemo(
+    () => new Map(squad.players.map((p) => [p.playerId, p])),
+    [squad.players],
+  );
+
+  // Starting XI (order-agnostic) + bench in auto-sub priority order.
   const [starterIds, setStarterIds] = useState<string[]>(
     squad.players.filter((p) => p.isStarter).map((p) => p.playerId),
+  );
+  const [benchOrder, setBenchOrder] = useState<string[]>(
+    squad.benchIds.length
+      ? squad.benchIds
+      : squad.players.filter((p) => !p.isStarter).map((p) => p.playerId),
   );
   const [captainId, setCaptainId] = useState(squad.captainId);
   const [viceId, setViceId] = useState(squad.viceId);
@@ -394,13 +416,47 @@ function LineupPanel({
   const [saved, setSaved] = useState(false);
 
   const starterSet = new Set(starterIds);
-  const starters = squad.players.filter((p) => starterSet.has(p.playerId));
+  const starters = starterIds.map((id) => byId.get(id)!).filter(Boolean);
+  const posCount = (ids: string[], pos: Position) =>
+    ids.filter((id) => byId.get(id)?.position === pos).length;
 
-  function toggle(id: string) {
+  // --- FPL formation validation (mirrors the backend) --------------------
+  const errors: string[] = [];
+  if (starterIds.length !== rules.starterCount) {
+    errors.push(`Start exactly ${rules.starterCount} players (${starterIds.length}/${rules.starterCount}).`);
+  }
+  for (const p of POSITIONS) {
+    const min = rules.minStarters[p];
+    if (posCount(starterIds, p) < min) errors.push(`Need ≥${min} ${p} starting.`);
+  }
+  if (rules.hasGK && posCount(starterIds, 'GK') !== 1) errors.push('Exactly 1 goalkeeper must start.');
+  if (!captainId || !starterSet.has(captainId)) errors.push('Captain must be a starter.');
+  if (!viceId || !starterSet.has(viceId)) errors.push('Vice-captain must be a starter.');
+  if (captainId && captainId === viceId) errors.push('Captain and vice must differ.');
+  const valid = errors.length === 0;
+
+  function bench(id: string) {
     setSaved(false);
-    setStarterIds((cur) =>
-      cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id],
-    );
+    setStarterIds((cur) => cur.filter((x) => x !== id));
+    setBenchOrder((cur) => (cur.includes(id) ? cur : [...cur, id]));
+    if (captainId === id) setCaptainId('');
+    if (viceId === id) setViceId('');
+  }
+  function start(id: string) {
+    if (starterIds.length >= rules.starterCount) return;
+    setSaved(false);
+    setBenchOrder((cur) => cur.filter((x) => x !== id));
+    setStarterIds((cur) => (cur.includes(id) ? cur : [...cur, id]));
+  }
+  function moveBench(i: number, dir: -1 | 1) {
+    setSaved(false);
+    setBenchOrder((cur) => {
+      const j = i + dir;
+      if (j < 0 || j >= cur.length) return cur;
+      const next = [...cur];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
   }
 
   async function save() {
@@ -411,6 +467,7 @@ function LineupPanel({
         address,
         format: squad.format,
         starterIds,
+        benchIds: benchOrder,
         captainId,
         viceId,
         chip,
@@ -424,59 +481,140 @@ function LineupPanel({
     }
   }
 
+  const benchBoostUsed = squad.benchBoostUsed;
+
   return (
     <section className="rounded-xl border border-line bg-navy2 p-4">
-      <h2 className="mb-3 font-semibold">Starting lineup</h2>
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="font-semibold">Starting XI</h2>
+        <span className={`text-xs ${valid ? 'text-volt' : 'text-amber-200'}`}>
+          {starterIds.length}/{rules.starterCount} picked
+        </span>
+      </div>
+
+      {/* Starters, grouped by position (pitch order) */}
       <div className="flex flex-col gap-1.5">
-        {[...squad.players]
-          .sort((a, b) => POSITIONS.indexOf(a.position) - POSITIONS.indexOf(b.position))
-          .map((p) => {
-            const isStarter = starterSet.has(p.playerId);
+        {POSITIONS.filter((p) => rules.hasGK || p !== 'GK').map((pos) => {
+          const inPos = starters.filter((p) => p.position === pos);
+          if (inPos.length === 0) return null;
+          return (
+            <div key={pos}>
+              <p className="mb-0.5 text-[10px] uppercase tracking-wide text-muted">{pos}</p>
+              {inPos.map((p) => (
+                <PlayerRow key={p.playerId} p={p} captainId={captainId} viceId={viceId}>
+                  <button onClick={() => bench(p.playerId)} className="rounded border border-line px-2 py-0.5 text-xs text-muted hover:text-ice">Bench</button>
+                </PlayerRow>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Bench — ordered auto-sub priority (like FPL: first sub replaces first) */}
+      <div className="mt-4">
+        <p className="mb-1 text-xs font-semibold text-muted">
+          Bench <span className="font-normal">· order = who subs in first if a starter doesn’t play</span>
+        </p>
+        <div className="flex flex-col gap-1.5 rounded-lg border border-line bg-navy p-2">
+          {benchOrder.map((id, i) => {
+            const p = byId.get(id);
+            if (!p) return null;
+            const isKeeper = p.position === 'GK';
             return (
-              <div key={p.playerId} className="flex items-center gap-2 text-sm">
+              <div key={id} className="flex items-center gap-2 text-sm">
+                <span className="w-5 text-center text-[10px] text-muted">{isKeeper ? 'GK' : i + 1}</span>
                 <PosTag pos={p.position} />
-                <span className="flex-1 truncate">
-                  {p.name} <span className="text-muted">· {p.team}</span>
-                </span>
+                <span className="min-w-0 flex-1 truncate">{p.name} <span className="text-muted">· {p.team}</span></span>
+                {!isKeeper && (
+                  <span className="flex gap-0.5">
+                    <button onClick={() => moveBench(i, -1)} disabled={i === 0} className="rounded border border-line px-1.5 text-xs text-muted disabled:opacity-30">↑</button>
+                    <button onClick={() => moveBench(i, 1)} disabled={i === benchOrder.length - 1} className="rounded border border-line px-1.5 text-xs text-muted disabled:opacity-30">↓</button>
+                  </span>
+                )}
                 <button
-                  onClick={() => toggle(p.playerId)}
-                  className={`rounded border px-2 py-0.5 text-xs ${
-                    isStarter ? 'border-volt/50 text-volt' : 'border-line text-muted'
-                  }`}
+                  onClick={() => start(id)}
+                  disabled={starterIds.length >= rules.starterCount}
+                  className="rounded border border-volt/50 px-2 py-0.5 text-xs text-volt disabled:opacity-30"
                 >
-                  {isStarter ? 'Start' : 'Bench'}
+                  Start
                 </button>
               </div>
-            );
-          })}
-      </div>
-
-      <div className="mt-4 grid grid-cols-2 gap-3">
-        <PlayerSelect label="Captain (2×)" value={captainId} onChange={(v) => { setCaptainId(v); setSaved(false); }} options={starters} />
-        <PlayerSelect label="Vice-captain" value={viceId} onChange={(v) => { setViceId(v); setSaved(false); }} options={starters} />
-      </div>
-
-      <div className="mt-4">
-        <span className="mb-1.5 block text-xs uppercase tracking-wide text-muted">Chip · one-shot boost</span>
-        <div className="flex flex-wrap gap-2">
-          <ChipBtn active={chip === 'NONE'} onClick={() => { setChip('NONE'); setSaved(false); }} label="No chip" />
-          {CHIPS.map((c) => {
-            const label =
-              c.id === 'TRIPLE_CAPTAIN' && tc && tc.allowance !== null
-                ? `${c.label} (${tc.remaining} left)`
-                : c.label;
-            return (
-              <ChipBtn key={c.id} active={chip === c.id} onClick={() => { setChip(c.id); setSaved(false); }} label={label} />
             );
           })}
         </div>
       </div>
 
+      {/* Captain / vice */}
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <PlayerSelect label="Captain (2×)" value={captainId} onChange={(v) => { setCaptainId(v); setSaved(false); }} options={starters} />
+        <PlayerSelect label="Vice-captain" value={viceId} onChange={(v) => { setViceId(v); setSaved(false); }} options={starters} />
+      </div>
+
+      {/* Chips — Bench Boost is free + once per season; Triple Captain from allowance */}
+      <div className="mt-4">
+        <span className="mb-1.5 block text-xs uppercase tracking-wide text-muted">Chip · one-shot boost</span>
+        <div className="flex flex-wrap gap-2">
+          <ChipBtn active={chip === 'NONE'} onClick={() => { setChip('NONE'); setSaved(false); }} label="No chip" />
+          {CHIPS.map((c) => {
+            const isTc = c.id === 'TRIPLE_CAPTAIN';
+            const isBb = c.id === 'BENCH_BOOST';
+            const disabled = isTc ? (tc ? tc.remaining <= 0 : false) : isBb ? benchBoostUsed : false;
+            const label = isTc && tc && tc.allowance !== null
+              ? `${c.label} (${tc.remaining} left)`
+              : isBb
+                ? `${c.label} (free · once)`
+                : c.label;
+            return (
+              <ChipBtn
+                key={c.id}
+                active={chip === c.id}
+                disabled={disabled}
+                onClick={() => { setChip(c.id); setSaved(false); }}
+                label={label}
+              />
+            );
+          })}
+        </div>
+        {chip === 'BENCH_BOOST' && (
+          <p className="mt-2 text-xs text-muted">Every bench player’s points count this gameweek — no auto-subs. Free, once per season.</p>
+        )}
+      </div>
+
+      {!valid && (
+        <ul className="mt-3 list-disc pl-5 text-xs text-amber-200/90">
+          {errors.map((e) => <li key={e}>{e}</li>)}
+        </ul>
+      )}
       {error && <Note tone="err">{error}</Note>}
-      <button onClick={save} disabled={busy} className="btn mt-4 w-full disabled:opacity-40">
+      <button onClick={save} disabled={busy || !valid} className="btn mt-4 w-full disabled:opacity-40">
         {busy ? 'Sign in wallet…' : saved ? '✓ Saved — re-save changes' : 'Save lineup (sign)'}
       </button>
     </section>
+  );
+}
+
+/** A starter row with position tag, name, and C/V badges. */
+function PlayerRow({
+  p,
+  captainId,
+  viceId,
+  children,
+}: {
+  p: SquadPlayerView;
+  captainId: string;
+  viceId: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <PosTag pos={p.position} />
+      <span className="min-w-0 flex-1 truncate">
+        {p.name} <span className="text-muted">· {p.team}</span>
+        {captainId === p.playerId && <Badge>C</Badge>}
+        {viceId === p.playerId && <Badge>V</Badge>}
+      </span>
+      {children}
+    </div>
   );
 }
 
@@ -550,16 +688,32 @@ function Note({ tone, children }: { tone: 'ok' | 'err'; children: React.ReactNod
     </p>
   );
 }
-function ChipBtn({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {
+function ChipBtn({
+  active,
+  onClick,
+  label,
+  disabled,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+  disabled?: boolean;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
+      title={disabled ? `${label} — already used this season` : undefined}
       className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition ${
-        active ? 'border-volt bg-volt/15 text-volt' : 'border-line text-muted hover:border-volt/50 hover:text-ice'
+        active
+          ? 'border-volt bg-volt/15 text-volt'
+          : disabled
+            ? 'cursor-not-allowed border-line text-muted/50 line-through'
+            : 'border-line text-muted hover:border-volt/50 hover:text-ice'
       }`}
     >
-      {label}
+      {label}{disabled ? ' · used' : ''}
     </button>
   );
 }

@@ -202,6 +202,11 @@ export class LineupDto {
   @IsString({ each: true })
   starterIds!: string[];
 
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  benchIds?: string[];
+
   @IsString() captainId!: string;
   @IsString() viceId!: string;
 

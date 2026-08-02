@@ -52,12 +52,20 @@ export function BudgetBoostCard({
     }
   }, [isSuccess, refetchAllow, onBought]);
 
-  // Admin-controlled "drop": buying is only offered while the sale is open.
+  // Admin-controlled "drop". The on-chain `boostSaleOpen` (V6) is the hard gate;
+  // pre-V6 that read reverts, so we fall back to the backend flag. The backend
+  // status still drives the promo note + scheduled window either way.
   const [sale, setSale] = useState<BoostSaleStatus | null>(null);
   useEffect(() => {
     fetchBoostStatus().then(setSale).catch(() => setSale(null));
   }, []);
-  const saleOpen = sale?.open ?? false;
+  const { data: onChainOpen, isError: onChainErr } = useReadContract({
+    address: STREAK_ADDRESS,
+    abi: STREAK_ABI,
+    functionName: 'boostSaleOpen',
+  });
+  const onChainResolved = onChainOpen !== undefined && !onChainErr;
+  const saleOpen = onChainResolved ? Boolean(onChainOpen) : (sale?.open ?? false);
   const opensLater = sale?.opensAt ? new Date(sale.opensAt) > new Date() : false;
 
   const maxed = boostBps >= MAX_BOOST_BPS;

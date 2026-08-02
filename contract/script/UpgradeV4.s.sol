@@ -4,7 +4,7 @@ pragma solidity 0.8.28;
 import {Script} from "forge-std/Script.sol";
 import {console} from "forge-std/console.sol";
 import {Upgrades} from "openzeppelin-foundry-upgrades/Upgrades.sol";
-import {StreakAndQuizV4} from "../src/StreakAndQuizV4.sol";
+import {StreakAndQuizV4} from "../src/legacy/StreakAndQuizV4.sol";
 
 /// @notice Upgrades the deployed StreakAndQuiz proxy (currently V3) to
 ///         StreakAndQuizV4, which adds redeemable budget-boost vouchers. The

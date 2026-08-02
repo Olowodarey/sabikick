@@ -4,7 +4,7 @@ pragma solidity 0.8.28;
 import {Script} from "forge-std/Script.sol";
 import {console} from "forge-std/console.sol";
 import {Upgrades} from "openzeppelin-foundry-upgrades/Upgrades.sol";
-import {StreakAndQuizV3} from "../src/StreakAndQuizV3.sol";
+import {StreakAndQuizV3} from "../src/legacy/StreakAndQuizV3.sol";
 
 /// @notice Upgrades the deployed StreakAndQuiz proxy (currently V2) to
 ///         StreakAndQuizV3, which adds the fantasy squad-budget boost. The

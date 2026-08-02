@@ -2,7 +2,7 @@
 pragma solidity 0.8.28;
 
 import {StreakTestBase} from "./StreakTestBase.sol";
-import {StreakAndQuiz} from "../../src/StreakAndQuiz.sol";
+import {StreakAndQuiz} from "../../src/legacy/StreakAndQuiz.sol";
 import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
 

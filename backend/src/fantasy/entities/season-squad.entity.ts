@@ -46,6 +46,11 @@ export class SeasonSquad {
   @Column('text')
   starterIds: string;
 
+  /** JSON string[] — the bench playerIds in AUTO-SUB PRIORITY order (FPL bench
+   *  order: the first eligible sub replaces a non-playing starter first). */
+  @Column('text', { default: '[]' })
+  benchIds: string;
+
   @Column()
   captainId: string;
 

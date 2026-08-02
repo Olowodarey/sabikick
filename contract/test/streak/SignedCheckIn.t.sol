@@ -2,7 +2,7 @@
 pragma solidity 0.8.28;
 
 import {StreakTestBase} from "./StreakTestBase.sol";
-import {StreakAndQuizV2} from "../../src/StreakAndQuizV2.sol";
+import {StreakAndQuizV2} from "../../src/legacy/StreakAndQuizV2.sol";
 import {Upgrades} from "openzeppelin-foundry-upgrades/Upgrades.sol";
 
 /// @notice Tests for the V2 signature-gated daily check-in.

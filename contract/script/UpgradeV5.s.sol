@@ -4,7 +4,7 @@ pragma solidity 0.8.28;
 import {Script} from "forge-std/Script.sol";
 import {console} from "forge-std/console.sol";
 import {Upgrades} from "openzeppelin-foundry-upgrades/Upgrades.sol";
-import {StreakAndQuizV5} from "../src/StreakAndQuizV5.sol";
+import {StreakAndQuizV5} from "../src/legacy/StreakAndQuizV5.sol";
 
 /// @notice Upgrades the deployed StreakAndQuiz proxy (currently V4) to
 ///         StreakAndQuizV5, which adds season-scoped Triple Captain entitlements.

@@ -17,6 +17,7 @@ import {
   TOURNAMENT_ADDRESS,
   type PoolView,
 } from '@/lib/tournament';
+import { STREAK_ABI, STREAK_ADDRESS } from '@/lib/contract';
 import { useIsAdmin } from '@/lib/admin';
 import {
   createSeason,
@@ -199,6 +200,8 @@ export default function AdminPage() {
             <SeasonAdminCard />
 
             <BoostAdminCard />
+
+            <ShopPricingCard />
 
             {/* Create pool */}
             <section className="mb-8 rounded-xl border border-line bg-navy2 p-5">
@@ -468,6 +471,18 @@ function BoostAdminCard() {
   const refresh = () => fetchBoostStatus().then(setStatus).catch(() => setStatus(null));
   useEffect(() => { refresh(); }, []);
 
+  // On-chain hard gate (V6). Reverts pre-V6 (function absent) → `onChainErr`.
+  const { data: onChainOpen, isError: onChainErr, refetch: refetchChain } = useReadContract({
+    address: STREAK_ADDRESS,
+    abi: STREAK_ABI,
+    functionName: 'boostSaleOpen',
+  });
+  const { writeContract: writeChain, data: chainTx, isPending: chainPending, error: chainError } = useWriteContract();
+  const { isLoading: chainConfirming, isSuccess: chainDone } = useWaitForTransactionReceipt({ hash: chainTx });
+  useEffect(() => { if (chainDone) refetchChain(); }, [chainDone, refetchChain]);
+  const v6Live = onChainOpen !== undefined && !onChainErr;
+  const chainBusy = chainPending || chainConfirming;
+
   async function toggleSale(open: boolean) {
     setSaleBusy(true);
     setSaleMsg(null);
@@ -539,11 +554,42 @@ function BoostAdminCard() {
             <input type="datetime-local" value={closesAt} onChange={(e) => setClosesAt(e.target.value)} className="mt-1 rounded-md border border-line bg-navy2 px-3 py-2 text-sm text-ice outline-none focus:border-volt" />
           </label>
         </div>
-        <div className="mt-3 flex gap-2">
+        <p className="mt-3 text-xs text-muted">App gate + promo note (works now):</p>
+        <div className="mt-1 flex gap-2">
           <button onClick={() => toggleSale(true)} disabled={saleBusy} className="btn btn-sm disabled:opacity-40">Open sale</button>
           <button onClick={() => toggleSale(false)} disabled={saleBusy} className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-muted transition hover:text-ice disabled:opacity-40">Close sale</button>
         </div>
         {saleMsg && <Note tone={saleMsg.tone}>{saleMsg.text}</Note>}
+
+        <div className="mt-3 border-t border-line pt-3">
+          <p className="text-xs text-muted">
+            Hard gate (on-chain, V6):{' '}
+            {v6Live ? (
+              <b className={onChainOpen ? 'text-volt' : 'text-amber-200'}>{onChainOpen ? 'OPEN' : 'CLOSED'}</b>
+            ) : (
+              <span className="text-muted">not deployed yet — upgrade to V6 to enable</span>
+            )}
+          </p>
+          {v6Live && (
+            <div className="mt-2 flex gap-2">
+              <button
+                onClick={() => writeChain({ address: STREAK_ADDRESS, abi: STREAK_ABI, functionName: 'setBoostSaleOpen', args: [true], chainId: celoSepolia.id })}
+                disabled={chainBusy}
+                className="btn btn-sm disabled:opacity-40"
+              >
+                {chainBusy ? '…' : 'Open on-chain'}
+              </button>
+              <button
+                onClick={() => writeChain({ address: STREAK_ADDRESS, abi: STREAK_ABI, functionName: 'setBoostSaleOpen', args: [false], chainId: celoSepolia.id })}
+                disabled={chainBusy}
+                className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-muted transition hover:text-ice disabled:opacity-40"
+              >
+                Close on-chain
+              </button>
+            </div>
+          )}
+          {chainError && <Note tone="err">{parseErr(chainError)}</Note>}
+        </div>
       </div>
 
       {/* Reward grants */}
@@ -571,6 +617,88 @@ function BoostAdminCard() {
         {grantMsg && <Note tone={grantMsg.tone}>{grantMsg.text}</Note>}
       </div>
     </section>
+  );
+}
+
+/** Owner-only pricing for every on-chain shop item — set each price in USDm
+ *  (e.g. "Budget Boost is $1 this week"). Each row is a real owner transaction. */
+function ShopPricingCard() {
+  return (
+    <section className="mb-8 rounded-xl border border-line bg-navy2 p-5">
+      <h2 className="mb-1 font-semibold">Shop pricing</h2>
+      <p className="mb-4 text-xs text-muted">
+        Set each item’s price in USDm — takes effect immediately on-chain. (Owner
+        wallet only.) Tournament entry fees are set per-pool when you create a pool.
+      </p>
+      <div className="flex flex-col gap-3">
+        <PriceRow label="Budget Boost (+5% step)" readFn="budgetBoostStepPrice" writeFn="setBudgetBoostStepPrice" />
+        <PriceRow label="Triple Captain" readFn="tripleCaptainPrice" writeFn="setTripleCaptainPrice" />
+        <PriceRow label="Emergency transfer" readFn="emergencyTransferPrice" writeFn="setEmergencyTransferPrice" />
+        <PriceRow label="Streak recovery fee" readFn="penaltyFee" writeFn="setPenaltyFee" />
+      </div>
+    </section>
+  );
+}
+
+function PriceRow({
+  label,
+  readFn,
+  writeFn,
+}: {
+  label: string;
+  readFn: 'budgetBoostStepPrice' | 'tripleCaptainPrice' | 'emergencyTransferPrice' | 'penaltyFee';
+  writeFn: 'setBudgetBoostStepPrice' | 'setTripleCaptainPrice' | 'setEmergencyTransferPrice' | 'setPenaltyFee';
+}) {
+  const { data: cur, refetch } = useReadContract({
+    address: STREAK_ADDRESS,
+    abi: STREAK_ABI,
+    functionName: readFn,
+  });
+  const [val, setVal] = useState('');
+  const [inputErr, setInputErr] = useState<string | null>(null);
+  const { writeContract, data: tx, isPending, error } = useWriteContract();
+  const { isLoading: confirming, isSuccess } = useWaitForTransactionReceipt({ hash: tx });
+  useEffect(() => {
+    if (isSuccess) refetch();
+  }, [isSuccess, refetch]);
+
+  const busy = isPending || confirming;
+  const current = cur !== undefined ? `${formatUnits(cur as bigint, 18)} USDm` : '…';
+
+  function submit() {
+    setInputErr(null);
+    let amount: bigint;
+    try {
+      amount = parseUnits((val || '').trim(), 18);
+    } catch {
+      setInputErr('Enter a valid USDm amount (e.g. 1 or 0.5).');
+      return;
+    }
+    writeContract({ address: STREAK_ADDRESS, abi: STREAK_ABI, functionName: writeFn, args: [amount], chainId: celoSepolia.id });
+  }
+
+  return (
+    <div className="rounded-lg border border-line bg-navy p-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-semibold">{label}</span>
+        <span className="text-xs text-muted">Now: <b className="text-ice">{current}</b></span>
+      </div>
+      <div className="mt-2 flex items-center gap-2">
+        <input
+          value={val}
+          onChange={(e) => setVal(e.target.value)}
+          inputMode="decimal"
+          placeholder="New price in USDm (e.g. 1)"
+          className="min-w-0 flex-1 rounded-md border border-line bg-navy2 px-3 py-2 text-sm outline-none focus:border-volt"
+        />
+        <button onClick={submit} disabled={busy || !val.trim()} className="btn btn-sm shrink-0 disabled:opacity-40">
+          {busy ? '…' : 'Set price'}
+        </button>
+      </div>
+      {inputErr && <p className="mt-1 text-xs text-red-300">{inputErr}</p>}
+      {error && <p className="mt-1 text-xs text-red-300">{parseErr(error)}</p>}
+      {isSuccess && <p className="mt-1 text-xs text-volt">✓ Price updated.</p>}
+    </div>
   );
 }
 

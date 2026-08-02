@@ -211,7 +211,7 @@ export const CHIPS: ChipInfo[] = [
   {
     id: 'BENCH_BOOST',
     label: 'Bench Boost',
-    description: 'Every bench player’s points count — no auto-subs.',
+    description: 'Every bench player’s points count — no auto-subs. Free for everyone, once per season.',
   },
 ];
 
@@ -479,6 +479,8 @@ export interface SeasonSquadView {
   deadline: string | null;
   windowOpen: boolean;
   players: SquadPlayerView[];
+  /** Bench playerIds in auto-sub priority order. */
+  benchIds: string[];
   bank: number;
   squadValue: number; // Σ current market value
   sellTotal: number; // Σ sell value
@@ -489,6 +491,8 @@ export interface SeasonSquadView {
   captainId: string;
   viceId: string;
   chip: ChipId;
+  /** Bench Boost already played earlier this season (free, once-per-season). */
+  benchBoostUsed: boolean;
   budget: { base: number; boostBps: number; budget: number };
 }
 
@@ -543,6 +547,7 @@ export async function updateLineup(
     address: string;
     format: string;
     starterIds: string[];
+    benchIds?: string[];
     captainId: string;
     viceId: string;
     chip?: ChipId;

@@ -2,7 +2,7 @@
 pragma solidity 0.8.28;
 
 import {StreakTestBase} from "./StreakTestBase.sol";
-import {StreakAndQuiz} from "../../src/StreakAndQuiz.sol";
+import {StreakAndQuiz} from "../../src/legacy/StreakAndQuiz.sol";
 
 /// @notice Tests for the daily check-in path: submitDailyQuiz / submitDailyQuizFor
 ///         and the streak-counting logic in _checkIn.

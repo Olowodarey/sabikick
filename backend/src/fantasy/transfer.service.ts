@@ -55,6 +55,9 @@ export interface LineupInput {
   address: string;
   format: FormatId;
   starterIds: string[];
+  /** Bench playerIds in auto-sub priority order. Optional — derived from the
+   *  roster when omitted (keeps older clients working). */
+  benchIds?: string[];
   captainId: string;
   viceId: string;
   chip?: ChipId;
@@ -83,6 +86,8 @@ export interface SquadView {
   deadline: string | null;
   windowOpen: boolean;
   players: SquadPlayerView[];
+  /** Bench playerIds in auto-sub priority order (first sub replaces first). */
+  benchIds: string[];
   bank: number;
   squadValue: number; // Σ current market value
   sellTotal: number; // Σ sell value (what you could liquidate to)
@@ -93,6 +98,9 @@ export interface SquadView {
   captainId: string;
   viceId: string;
   chip: ChipId;
+  /** Whether Bench Boost has already been played in an earlier gameweek this
+   *  season (it's a free, once-per-season chip). */
+  benchBoostUsed: boolean;
   budget: { base: number; boostBps: number; budget: number };
 }
 
@@ -135,6 +143,7 @@ export class TransferService {
         deadline: open.deadline?.toISOString() ?? null,
         windowOpen: open.open,
         players: [],
+        benchIds: [],
         bank: 0,
         squadValue: 0,
         sellTotal: 0,
@@ -145,6 +154,7 @@ export class TransferService {
         captainId: '',
         viceId: '',
         chip: 'NONE',
+        benchBoostUsed: false,
         budget,
       };
     }
@@ -203,6 +213,7 @@ export class TransferService {
       seasonId,
       roster: JSON.stringify(roster),
       starterIds: JSON.stringify(input.starters),
+      benchIds: JSON.stringify(input.subs),
       captainId: input.captainId,
       viceId: input.viceId,
       chip,
@@ -249,6 +260,7 @@ export class TransferService {
 
     let roster: RosterSlot[] = JSON.parse(row.roster);
     let starterIds: string[] = JSON.parse(row.starterIds);
+    let benchIds: string[] = this.parseBench(row);
     const owned = new Set(roster.map((s) => s.playerId));
 
     // Validate + collect the new players so we can price them in one lookup.
@@ -288,8 +300,9 @@ export class TransferService {
           ? { playerId: inP.id, position: inP.position, purchasePrice: inP.price }
           : s,
       );
-      // Carry captain/vice/starter status over to the replacement slot.
+      // Carry captain/vice/starter/bench status + bench order to the new slot.
       starterIds = starterIds.map((id) => (id === m.out ? inP.id : id));
+      benchIds = benchIds.map((id) => (id === m.out ? inP.id : id));
     }
 
     if (bank < -0.001) {
@@ -319,6 +332,7 @@ export class TransferService {
     // Commit.
     row.roster = JSON.stringify(roster);
     row.starterIds = JSON.stringify(starterIds);
+    row.benchIds = JSON.stringify(this.normalizeBench(roster, starterIds, benchIds));
     row.captainId = input.captainId;
     row.viceId = input.viceId;
     row.chip = chip;
@@ -355,6 +369,17 @@ export class TransferService {
     for (const id of input.starterIds) {
       if (!owned.has(id)) throw new BadRequestException(`Player ${id} is not in your squad.`);
     }
+    // Bench = the client's order (or the remaining roster). Every owned player
+    // must be exactly one of a starter or a bench slot.
+    const benchIds = this.normalizeBench(roster, input.starterIds, input.benchIds ?? []);
+    const starterSet = new Set(input.starterIds);
+    const overlap = benchIds.find((id) => starterSet.has(id));
+    if (overlap) {
+      throw new BadRequestException(`Player ${overlap} can't both start and be benched.`);
+    }
+    if (input.starterIds.length + benchIds.length !== roster.length) {
+      throw new BadRequestException('Every squad player must be a starter or on the bench.');
+    }
 
     const chip: ChipId = (input.chip ?? row.chip) as ChipId;
     const squad = this.assembleFromRoster(roster, input.starterIds, input.captainId, input.viceId, chip, format);
@@ -365,6 +390,7 @@ export class TransferService {
     await this.submission.assertChipAllowed(input.address, chip, open.gameweek, format);
 
     row.starterIds = JSON.stringify(input.starterIds);
+    row.benchIds = JSON.stringify(benchIds);
     row.captainId = input.captainId;
     row.viceId = input.viceId;
     row.chip = chip;
@@ -491,6 +517,58 @@ export class TransferService {
     };
   }
 
+  /** Parse the stored bench order (empty for squads built before the feature). */
+  private parseBench(row: SeasonSquad): string[] {
+    try {
+      return JSON.parse(row.benchIds ?? '[]');
+    } catch {
+      return [];
+    }
+  }
+
+  /** Canonical bench = every owned non-starter, in `benchIds` order first, then
+   *  any leftover non-starters appended. Drops stale/duplicate/starter ids. */
+  private normalizeBench(
+    roster: RosterSlot[],
+    starterIds: string[],
+    benchIds: string[],
+  ): string[] {
+    const starterSet = new Set(starterIds);
+    const nonStarters = roster
+      .map((s) => s.playerId)
+      .filter((id) => !starterSet.has(id));
+    const ownedSet = new Set(nonStarters);
+    const ordered: string[] = [];
+    const seen = new Set<string>();
+    for (const id of benchIds) {
+      if (ownedSet.has(id) && !seen.has(id)) {
+        ordered.push(id);
+        seen.add(id);
+      }
+    }
+    for (const id of nonStarters) {
+      if (!seen.has(id)) {
+        ordered.push(id);
+        seen.add(id);
+      }
+    }
+    return ordered;
+  }
+
+  /** Whether Bench Boost was played in an EARLIER gameweek this season (it's a
+   *  free, once-per-season chip; the current gameweek's pick doesn't count). */
+  private async benchBoostUsed(userId: string, openGw: number): Promise<boolean> {
+    const used = await this.store.listUsedChips(userId);
+    const activeSeason = await this.season.getActiveSeason();
+    const since = activeSeason ? activeSeason.startsAt.getTime() : 0;
+    return used.some(
+      (u) =>
+        u.chip === 'BENCH_BOOST' &&
+        u.createdAt.getTime() >= since &&
+        u.gameweek !== openGw,
+    );
+  }
+
   /** Build a Squad (for validation) from a roster + starter list, WITHOUT prices
    *  so budget is enforced by the bank, not re-summed here. */
   private assembleFromRoster(
@@ -523,6 +601,8 @@ export class TransferService {
     const roster: RosterSlot[] = JSON.parse(row.roster);
     const starterIds: string[] = JSON.parse(row.starterIds);
     const starterSet = new Set(starterIds);
+    const benchOrder = this.normalizeBench(roster, starterIds, this.parseBench(row));
+    const bySlot = new Map(roster.map((s) => [s.playerId, s]));
     const toSlot = (s: RosterSlot): SquadSlot => {
       const p = catalog.get(s.playerId);
       return { playerId: s.playerId, position: s.position, price: p?.price ?? s.purchasePrice };
@@ -530,7 +610,8 @@ export class TransferService {
     const squad: Squad = {
       format: row.format as FormatId,
       starters: roster.filter((s) => starterSet.has(s.playerId)).map(toSlot),
-      subs: roster.filter((s) => !starterSet.has(s.playerId)).map(toSlot),
+      // Subs in auto-sub priority order so scoring runs the right substitutions.
+      subs: benchOrder.map((id) => bySlot.get(id)!).map(toSlot),
       captainId: row.captainId,
       viceId: row.viceId,
       chip: row.chip as ChipId,
@@ -546,7 +627,9 @@ export class TransferService {
     budget: { base: number; boostBps: number; budget: number },
   ): Promise<SquadView> {
     const roster: RosterSlot[] = JSON.parse(row.roster);
-    const starterIds = new Set<string>(JSON.parse(row.starterIds));
+    const starterArr: string[] = JSON.parse(row.starterIds);
+    const starterIds = new Set<string>(starterArr);
+    const benchIds = this.normalizeBench(roster, starterArr, this.parseBench(row));
     const catalog = await this.store.getPlayersByIds(roster.map((s) => s.playerId));
 
     const players: SquadPlayerView[] = roster.map((s) => {
@@ -578,6 +661,7 @@ export class TransferService {
       deadline: deadline?.toISOString() ?? null,
       windowOpen,
       players,
+      benchIds,
       bank: round1(row.bank),
       squadValue,
       sellTotal,
@@ -588,6 +672,7 @@ export class TransferService {
       captainId: row.captainId,
       viceId: row.viceId,
       chip: row.chip as ChipId,
+      benchBoostUsed: await this.benchBoostUsed(row.userId, gameweek),
       budget,
     };
   }
@@ -632,6 +717,7 @@ export class TransferService {
           kind: 'lineup',
           format: i.format,
           starterIds: i.starterIds,
+          benchIds: i.benchIds ?? [],
           captainId: i.captainId,
           viceId: i.viceId,
           chip: i.chip ?? 'NONE',

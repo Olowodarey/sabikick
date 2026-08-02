@@ -25,10 +25,7 @@ export function BoostRewardCard({
   const [grants, setGrants] = useState<BoostGrant[]>([]);
 
   const refresh = useCallback(() => {
-    if (!address) {
-      setGrants([]);
-      return;
-    }
+    if (!address) return; // render guards on !address, so no synchronous clear needed
     fetchBoostGrants(address).then(setGrants).catch(() => setGrants([]));
   }, [address]);
   useEffect(() => {

@@ -4,7 +4,7 @@ pragma solidity 0.8.28;
 import {Script} from "forge-std/Script.sol";
 import {console} from "forge-std/console.sol";
 import {Upgrades} from "openzeppelin-foundry-upgrades/Upgrades.sol";
-import {StreakAndQuiz} from "../src/StreakAndQuiz.sol";
+import {StreakAndQuiz} from "../src/legacy/StreakAndQuiz.sol";
 
 /// @notice Deploys StreakAndQuiz behind a UUPS proxy via the OpenZeppelin
 ///         Foundry Upgrades plugin, then records the proxy address.
