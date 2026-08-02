@@ -116,6 +116,41 @@ export const STREAK_ABI = [
     outputs: [],
   },
   {
+    // V4: redeem a backend-signed voucher for one FREE +5% budget step.
+    type: 'function',
+    name: 'redeemBudgetBoost',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'nonce', type: 'uint256' },
+      { name: 'deadline', type: 'uint256' },
+      { name: 'signature', type: 'bytes' },
+    ],
+    outputs: [],
+  },
+  {
+    // Emergency (paid) transfer: spends a voucher if held, else charges USDm.
+    // The paid path for fantasy transfers beyond the free weekly allowance.
+    type: 'function',
+    name: 'useEmergencyTransfer',
+    stateMutability: 'nonpayable',
+    inputs: [],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'emergencyTransferPrice',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'emergencyUsedThisGameweek',
+    stateMutability: 'view',
+    inputs: [{ name: 'user', type: 'address' }],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
     type: 'event',
     name: 'DailyCheckIn',
     inputs: [
@@ -132,6 +167,10 @@ export const STREAK_ABI = [
   { type: 'error', name: 'TripleCaptainAtCap', inputs: [] },
   { type: 'error', name: 'StreakTooShort', inputs: [] },
   { type: 'error', name: 'FreeTripleCaptainAlreadyClaimed', inputs: [] },
+  { type: 'error', name: 'EmergencyLimitReached', inputs: [] },
+  { type: 'error', name: 'VoucherExpired', inputs: [] },
+  { type: 'error', name: 'VoucherAlreadyRedeemed', inputs: [] },
+  { type: 'error', name: 'InvalidVoucherSignature', inputs: [] },
 ] as const;
 
 /** Decoded shape of a `users(address)` read. */

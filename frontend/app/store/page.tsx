@@ -12,6 +12,7 @@ import {
   type ChipId,
 } from '@/lib/api';
 import { BudgetBoostCard } from '@/components/BudgetBoostCard';
+import { BoostRewardCard } from '@/components/BoostRewardCard';
 import { TripleCaptainCard } from '@/components/TripleCaptainCard';
 
 type FormatId = 'FIVE_ASIDE' | 'CLASSIC';
@@ -111,6 +112,13 @@ export default function StorePage() {
                 </button>
               ))}
             </div>
+
+            {/* Free reward vouchers (streak rewards / admin drops) — redeem on-chain. */}
+            {address && (
+              <div className="mb-4">
+                <BoostRewardCard address={address} onRedeemed={refreshBudget} />
+              </div>
+            )}
 
             <div className="grid gap-4 md:grid-cols-2">
               {/* Shelf 1 — Budget Boost (real on-chain purchase). */}

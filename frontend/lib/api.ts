@@ -250,6 +250,37 @@ export async function fetchBudget(
   return res.json();
 }
 
+// ---- Tournament pool format registry ---------------------------------
+
+export interface PoolMeta {
+  poolId: number;
+  format: 'FIVE_ASIDE' | 'CLASSIC';
+  gameweek: number;
+}
+
+/** Which format + gameweek each pool is for (so the join UI requires the right squad). */
+export async function fetchPoolMeta(): Promise<PoolMeta[]> {
+  const res = await fetch(`${BASE}/tournaments/meta`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`pool meta failed: ${res.status}`);
+  return res.json();
+}
+
+/** Admin: tag a pool with its format + gameweek (right after createPool). */
+export async function setPoolMeta(
+  adminKey: string,
+  poolId: number,
+  body: { format: string; gameweek: number },
+): Promise<PoolMeta> {
+  const res = await fetch(`${BASE}/tournaments/${poolId}/meta`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(errMsg(data));
+  return data;
+}
+
 export interface TripleCaptainStatus {
   /** On-chain season credits (0..2), or null pre-V5. */
   allowance: number | null;
@@ -358,6 +389,177 @@ export async function submitSquad(
   const data = await res.json();
   if (!res.ok) throw new Error(errMsg(data));
   return data;
+}
+
+// ---- Budget-boost sale gate + reward vouchers ------------------------
+
+export interface BoostSaleStatus {
+  open: boolean;
+  saleOpen: boolean;
+  opensAt: string | null;
+  closesAt: string | null;
+  note: string | null;
+}
+
+/** One redeemable free-boost voucher → pass to redeemBudgetBoost on-chain. */
+export interface BoostGrant {
+  nonce: string;
+  deadline: string;
+  signature: `0x${string}`;
+  reason: string | null;
+  createdAt: string;
+}
+
+/** Is the paid budget-boost on sale right now? (Drives the Buy button.) */
+export async function fetchBoostStatus(): Promise<BoostSaleStatus> {
+  const res = await fetch(`${BASE}/fantasy/boost/status`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`boost status failed: ${res.status}`);
+  return res.json();
+}
+
+/** A manager's redeemable free-boost vouchers. */
+export async function fetchBoostGrants(address: string): Promise<BoostGrant[]> {
+  const res = await fetch(`${BASE}/fantasy/boost/grants/${address}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`boost grants failed: ${res.status}`);
+  return res.json();
+}
+
+/** Admin: open/close the boost sale (with optional window + note). */
+export async function setBoostSale(
+  adminKey: string,
+  body: { saleOpen: boolean; opensAt?: string; closesAt?: string; note?: string },
+): Promise<BoostSaleStatus> {
+  const res = await fetch(`${BASE}/fantasy/boost/sale`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(errMsg(data));
+  return data;
+}
+
+/** Admin: grant free +5% boost vouchers to wallets and/or a streak threshold. */
+export async function grantBoost(
+  adminKey: string,
+  body: { addresses?: string[]; minStreak?: number; reason?: string; windowDays?: number },
+): Promise<{ granted: number; skipped: number }> {
+  const res = await fetch(`${BASE}/fantasy/boost/grant`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(errMsg(data));
+  return data;
+}
+
+// ---- Persistent season squad + transfers (FPL-style) -----------------
+
+/** One owned player enriched with live market value + sell value. */
+export interface SquadPlayerView {
+  playerId: string;
+  name: string;
+  team: string;
+  league: string;
+  position: Position;
+  purchasePrice: number;
+  currentPrice: number;
+  sellValue: number;
+  delta: number; // current − purchase (▲/▼ since you bought)
+  isStarter: boolean;
+  isCaptain: boolean;
+  isVice: boolean;
+}
+
+export interface SeasonSquadView {
+  exists: boolean;
+  format: 'FIVE_ASIDE' | 'CLASSIC';
+  gameweek: number;
+  deadline: string | null;
+  windowOpen: boolean;
+  players: SquadPlayerView[];
+  bank: number;
+  squadValue: number; // Σ current market value
+  sellTotal: number; // Σ sell value
+  teamValue: number; // bank + sellTotal
+  freeTransfers: number;
+  paidThisGw: number;
+  emergencyCap: number;
+  captainId: string;
+  viceId: string;
+  chip: ChipId;
+  budget: { base: number; boostBps: number; budget: number };
+}
+
+export interface TransferMove {
+  out: string;
+  in: string;
+}
+
+/** The persistent squad for a format (or `exists:false` → build first). */
+export async function fetchSeasonSquad(
+  address: string,
+  format: string,
+): Promise<SeasonSquadView> {
+  const res = await fetch(`${BASE}/fantasy/squad/${address}/${format}`, {
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(`squad failed: ${res.status}`);
+  return res.json();
+}
+
+/** Build the first squad of the season (challenge → sign → submit). */
+export async function buildSquad(
+  sign: Signer,
+  payload: SquadPayload,
+): Promise<SeasonSquadView> {
+  const message = await roomChallenge('/fantasy/squad/build/challenge', payload);
+  const signature = await sign(message);
+  return roomPost('/fantasy/squad/build', { ...payload, signature });
+}
+
+/** Apply a set of buy/sell swaps to the persistent squad. */
+export async function applyTransfers(
+  sign: Signer,
+  payload: {
+    address: string;
+    format: string;
+    moves: TransferMove[];
+    captainId: string;
+    viceId: string;
+    chip?: ChipId;
+  },
+): Promise<SeasonSquadView> {
+  const message = await roomChallenge('/fantasy/transfers/challenge', payload);
+  const signature = await sign(message);
+  return roomPost('/fantasy/transfers', { ...payload, signature });
+}
+
+/** Update starters / captain / vice / chip without a transfer. */
+export async function updateLineup(
+  sign: Signer,
+  payload: {
+    address: string;
+    format: string;
+    starterIds: string[];
+    captainId: string;
+    viceId: string;
+    chip?: ChipId;
+  },
+): Promise<SeasonSquadView> {
+  const message = await roomChallenge('/fantasy/lineup/challenge', payload);
+  const signature = await sign(message);
+  return roomPost('/fantasy/lineup', { ...payload, signature });
+}
+
+/** Client mirror of the backend FPL sell-value rule (keep half the rise). Used
+ *  for instant UI math; the server stays the source of truth. */
+export function clientSellValue(purchase: number, current: number): number {
+  if (current <= purchase) return Math.round(current * 10) / 10;
+  const riseTenths = Math.round((current - purchase) * 10);
+  const keptTenths = Math.floor(riseTenths / 2);
+  return Math.round((purchase + keptTenths / 10) * 10) / 10;
 }
 
 // ---- Friend leagues (rooms) ------------------------------------------

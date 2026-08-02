@@ -12,7 +12,7 @@ import {
 } from 'wagmi';
 import { celoSepolia } from 'wagmi/chains';
 import { formatUnits, keccak256, toHex } from 'viem';
-import { fetchEntry, type FantasyEntry } from '@/lib/api';
+import { fetchEntry, fetchPoolMeta, type FantasyEntry, type PoolMeta } from '@/lib/api';
 import {
   ERC20_ABI,
   POOL_STATUS,
@@ -22,8 +22,10 @@ import {
   type PoolView,
 } from '@/lib/tournament';
 
-const FORMAT = 'FIVE_ASIDE';
-const GAMEWEEK = 1;
+type FormatId = 'FIVE_ASIDE' | 'CLASSIC';
+const formatLabel = (f: string) => (f === 'CLASSIC' ? 'Classic' : '5-Aside');
+/** Legacy pools created before formats existed default to 5-Aside, GW1. */
+const DEFAULT_META = { format: 'FIVE_ASIDE' as FormatId, gameweek: 1 };
 
 export default function TournamentsPage() {
   const { address, isConnected, chainId } = useAccount();
@@ -31,33 +33,12 @@ export default function TournamentsPage() {
   const { switchChain } = useSwitchChain();
   const wrongNetwork = isConnected && chainId !== celoSepolia.id;
 
-  const [entry, setEntry] = useState<FantasyEntry | null>(null);
-  const [loadingEntry, setLoadingEntry] = useState(false);
-
+  const [meta, setMeta] = useState<Map<number, PoolMeta>>(new Map());
   useEffect(() => {
-    if (!address) return;
-    setLoadingEntry(true);
-    fetchEntry(address, GAMEWEEK, FORMAT)
-      .then(setEntry)
-      .catch(() => setEntry(null))
-      .finally(() => setLoadingEntry(false));
-  }, [address]);
-
-  // Commitment hash of the saved squad, for enter(poolId, squadHash).
-  const squadHash = entry
-    ? keccak256(
-        toHex(
-          JSON.stringify({
-            gameweek: GAMEWEEK,
-            format: FORMAT,
-            starters: entry.squad.starters.map((s) => s.playerId),
-            subs: entry.squad.subs.map((s) => s.playerId),
-            captainId: entry.squad.captainId,
-            viceId: entry.squad.viceId,
-          }),
-        ),
-      )
-    : null;
+    fetchPoolMeta()
+      .then((list) => setMeta(new Map(list.map((m) => [m.poolId, m]))))
+      .catch(() => setMeta(new Map()));
+  }, []);
 
   const { data: poolCount } = useReadContract({
     address: TOURNAMENT_ADDRESS,
@@ -73,7 +54,7 @@ export default function TournamentsPage() {
         <header className="mb-6 flex items-end justify-between gap-3">
           <div>
             <h1 className="display text-4xl text-volt">Tournaments</h1>
-            <p className="mt-1 text-sm text-muted">Join a pool with your saved 5-Aside squad.</p>
+            <p className="mt-1 text-sm text-muted">Each pool is 5-Aside <b className="text-ice">or</b> Classic — enter with a matching saved squad.</p>
           </div>
           <Link href="/fantasy" className="text-sm text-volt underline-offset-4 hover:underline">← Pick Squad</Link>
         </header>
@@ -100,29 +81,21 @@ export default function TournamentsPage() {
 
         {isConnected && !wrongNetwork && (
           <>
-            {/* Squad status banner */}
-            <div className="mb-5 rounded-xl border border-line bg-navy2 p-4 text-sm">
-              {loadingEntry ? (
-                <span className="text-muted">Checking your squad…</span>
-              ) : entry ? (
-                <span className="text-volt">
-                  ✓ Squad saved for gameweek {GAMEWEEK} — captain {entry.squad.captainId}. You can enter paid pools below.
-                </span>
-              ) : (
-                <span className="text-amber-200/90">
-                  No squad yet.{' '}
-                  <Link href="/fantasy" className="underline underline-offset-4">Pick your squad</Link>{' '}
-                  before entering a paid pool.
-                </span>
-              )}
-            </div>
-
             <h2 className="mb-3 font-semibold">Open & recent pools <span className="text-muted">({count})</span></h2>
             {count === 0 && <Panel>No pools yet.</Panel>}
             <div className="flex flex-col gap-3">
-              {poolIds.map((id) => (
-                <PoolCard key={id} poolId={id} squadHash={squadHash} address={address!} />
-              ))}
+              {poolIds.map((id) => {
+                const m = meta.get(id) ?? DEFAULT_META;
+                return (
+                  <PoolCard
+                    key={id}
+                    poolId={id}
+                    address={address!}
+                    format={m.format as FormatId}
+                    gameweek={m.gameweek}
+                  />
+                );
+              })}
             </div>
           </>
         )}
@@ -133,13 +106,39 @@ export default function TournamentsPage() {
 
 function PoolCard({
   poolId,
-  squadHash,
   address,
+  format,
+  gameweek,
 }: {
   poolId: number;
-  squadHash: string | null;
   address: string;
+  format: FormatId;
+  gameweek: number;
 }) {
+  // This pool's own squad, for its format + gameweek — so a Classic pool needs a
+  // Classic squad, never a 5-Aside one.
+  const [entry, setEntry] = useState<FantasyEntry | null>(null);
+  useEffect(() => {
+    fetchEntry(address, gameweek, format)
+      .then(setEntry)
+      .catch(() => setEntry(null));
+  }, [address, gameweek, format]);
+
+  const squadHash = entry
+    ? keccak256(
+        toHex(
+          JSON.stringify({
+            gameweek,
+            format,
+            starters: entry.squad.starters.map((s) => s.playerId),
+            subs: entry.squad.subs.map((s) => s.playerId),
+            captainId: entry.squad.captainId,
+            viceId: entry.squad.viceId,
+          }),
+        ),
+      )
+    : null;
+
   const { data } = useReadContract({
     address: TOURNAMENT_ADDRESS,
     abi: TOURNAMENT_ABI,
@@ -188,8 +187,11 @@ function PoolCard({
 
   return (
     <div className="rounded-xl border border-line bg-navy2 p-4">
-      <div className="flex items-center justify-between">
-        <span className="font-semibold">Pool #{poolId}{free ? ' · Free' : ''}</span>
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-semibold">
+          Pool #{poolId}{free ? ' · Free' : ''}
+          <span className="ml-2 rounded-full border border-volt/40 px-2 py-0.5 text-xs font-semibold text-volt">{formatLabel(format)}</span>
+        </span>
         <span className={`rounded-full border px-2 py-0.5 text-xs ${status === 'Open' ? 'border-volt/40 text-volt' : 'border-line text-muted'}`}>{status}</span>
       </div>
       <div className="mt-1 text-sm text-muted">
@@ -202,11 +204,15 @@ function PoolCard({
         ) : locked ? (
           <p className="text-xs text-muted">Entries closed.</p>
         ) : free ? (
-          <p className="text-xs text-muted">Free to play — save your squad to compete.</p>
+          <p className="text-xs text-muted">Free to play — save a {formatLabel(format)} squad to compete.</p>
         ) : entered ? (
           <p className="text-xs text-volt">✓ You’re in this pool.</p>
         ) : !squadHash ? (
-          <p className="text-xs text-amber-200/90">Save a squad first (Pick Squad), then enter.</p>
+          <p className="text-xs text-amber-200/90">
+            This is a <b>{formatLabel(format)}</b> pool.{' '}
+            <Link href="/fantasy" className="underline underline-offset-4">Save a {formatLabel(format)} squad</Link>{' '}
+            to enter.
+          </p>
         ) : needsApproval ? (
           <button onClick={doApprove} disabled={isPending || confirming} className="btn btn-sm disabled:opacity-40">
             {isPending ? 'Confirm…' : confirming ? 'Approving…' : `Approve ${formatUnits(p.entryFee, 18)} USDm`}

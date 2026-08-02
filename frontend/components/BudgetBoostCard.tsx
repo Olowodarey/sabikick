@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   useReadContract,
   useWaitForTransactionReceipt,
@@ -10,6 +10,7 @@ import { celoSepolia } from 'wagmi/chains';
 import { formatUnits } from 'viem';
 import { STREAK_ABI, STREAK_ADDRESS } from '@/lib/contract';
 import { ERC20_ABI, USDM_ADDRESS } from '@/lib/tournament';
+import { fetchBoostStatus, type BoostSaleStatus } from '@/lib/api';
 
 const MAX_BOOST_BPS = 1500; // +15% hard cap (mirrors the contract)
 const eur = (n: number) => `€${n.toFixed(1)}m`;
@@ -51,6 +52,14 @@ export function BudgetBoostCard({
     }
   }, [isSuccess, refetchAllow, onBought]);
 
+  // Admin-controlled "drop": buying is only offered while the sale is open.
+  const [sale, setSale] = useState<BoostSaleStatus | null>(null);
+  useEffect(() => {
+    fetchBoostStatus().then(setSale).catch(() => setSale(null));
+  }, []);
+  const saleOpen = sale?.open ?? false;
+  const opensLater = sale?.opensAt ? new Date(sale.opensAt) > new Date() : false;
+
   const maxed = boostBps >= MAX_BOOST_BPS;
   const stepPrice = (price as bigint | undefined) ?? BigInt(0);
   const needsApproval = allowance !== undefined && (allowance as bigint) < stepPrice;
@@ -63,7 +72,7 @@ export function BudgetBoostCard({
         <div>
           <h3 className="font-semibold">Budget Boost</h3>
           <p className="mt-0.5 text-xs text-muted">
-            Afford pricier players. Free at 14/30/60-day streaks, or top up in USDm.
+            Afford pricier players — ideal for joining mid-season when stars cost more. +5% steps up to +15%. Free at 14/30/60-day streaks, or top up in USDm.
           </p>
         </div>
         <span className="rounded-md bg-volt/15 px-2.5 py-1 text-xs font-semibold text-volt">+{boostBps / 100}%</span>
@@ -83,9 +92,26 @@ export function BudgetBoostCard({
         <p className="mt-1 text-center text-[11px] text-muted">{boostBps / 100}% of +15% cap</p>
       </div>
 
+      {saleOpen && sale?.note && !maxed && (
+        <p className="mt-3 rounded-md border border-volt/40 bg-volt/10 px-3 py-2 text-xs font-semibold text-volt">
+          {sale.note}
+        </p>
+      )}
+
       <div className="mt-3">
         {maxed ? (
           <p className="text-xs text-volt">✓ Maxed at +15% budget.</p>
+        ) : !saleOpen ? (
+          <div className="rounded-md border border-line bg-navy p-3 text-xs text-muted">
+            {sale?.note ? (
+              <span className="text-ice">{sale.note}</span>
+            ) : (
+              'Budget Boost isn’t on sale right now — check back soon.'
+            )}
+            {opensLater && sale?.opensAt && (
+              <span> · opens {new Date(sale.opensAt).toLocaleString()}</span>
+            )}
+          </div>
         ) : needsApproval ? (
           <button
             onClick={() => writeContract({ address: USDM_ADDRESS, abi: ERC20_ABI, functionName: 'approve', args: [STREAK_ADDRESS, stepPrice], chainId: celoSepolia.id })}

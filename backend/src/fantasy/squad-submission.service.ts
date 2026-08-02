@@ -65,6 +65,22 @@ export class SquadSubmissionService {
     return { allowance, played, remaining: Math.max(0, cap - played) };
   }
 
+  /** Assert a chip may be played for (gameweek, format) — same rules as a squad
+   *  submission (Triple Captain up to season allowance, others once/season).
+   *  Exposed so the transfer/lineup flow enforces chips identically. No-op for
+   *  'NONE'. */
+  async assertChipAllowed(
+    address: string,
+    chip: ChipId,
+    gameweek: number,
+    format: FormatId,
+  ): Promise<void> {
+    if (!CHIPS[chip]) throw new BadRequestException(`Unknown chip: ${chip}`);
+    if (chip !== 'NONE') {
+      await this.enforceChipRule(address, chip, gameweek, format);
+    }
+  }
+
   /** A manager's effective budget = base · (10000 + on-chain boost bps) / 10000. */
   async effectiveBudget(
     address: string,

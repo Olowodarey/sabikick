@@ -13,6 +13,7 @@ import {
 import { celoSepolia } from 'wagmi/chains';
 import { fetchCheckInVoucher, fetchQuizStreaks, type QuizStreaks } from '@/lib/api';
 import { STREAK_ABI, STREAK_ADDRESS } from '@/lib/contract';
+import { BoostRewardCard } from '@/components/BoostRewardCard';
 
 /** What each streak milestone unlocks (mirrors the on-chain grants). Budget
  *  boost + shields + vouchers are auto-granted on-chain when you hit the day;
@@ -166,6 +167,11 @@ export default function StreakPage() {
               {voucherErr && <p className="mt-2 text-xs text-red-300">{voucherErr}</p>}
               {writeError && <p className="mt-2 text-xs text-red-300">{parseErr(writeError)}</p>}
             </section>
+
+            {/* Free boost rewards earned from streak milestones / admin drops. */}
+            <div className="mb-5">
+              <BoostRewardCard address={address} onRedeemed={() => refetchUser()} />
+            </div>
 
             {/* What to win — milestone ladder */}
             <section className="mb-5">

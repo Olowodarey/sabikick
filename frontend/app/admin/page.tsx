@@ -18,7 +18,15 @@ import {
   type PoolView,
 } from '@/lib/tournament';
 import { useIsAdmin } from '@/lib/admin';
-import { createSeason, fetchActiveSeason } from '@/lib/api';
+import {
+  createSeason,
+  fetchActiveSeason,
+  fetchBoostStatus,
+  grantBoost,
+  setBoostSale,
+  setPoolMeta,
+  type BoostSaleStatus,
+} from '@/lib/api';
 
 export default function AdminPage() {
   const { address, isConnected, chainId } = useAccount();
@@ -50,7 +58,14 @@ export default function AdminPage() {
   const [entryFee, setEntryFee] = useState('0.20');
   const [rakePct, setRakePct] = useState('8');
   const [lockLocal, setLockLocal] = useState('');
+  const [poolFormat, setPoolFormat] = useState('FIVE_ASIDE');
+  const [poolGameweek, setPoolGameweek] = useState('1');
+  const [poolAdminKey, setPoolAdminKey] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [metaMsg, setMetaMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  // Set on submit; consumed once the tx confirms and poolCount reflects the new
+  // pool, to tag it with its format so entrants bring the matching squad.
+  const [pendingMeta, setPendingMeta] = useState<{ format: string; gameweek: number } | null>(null);
 
   const {
     writeContract,
@@ -68,8 +83,12 @@ export default function AdminPage() {
 
   function onCreate() {
     setFormError(null);
+    setMetaMsg(null);
     resetWrite();
     try {
+      if (!poolAdminKey.trim()) throw new Error('Enter the admin key so the pool can be tagged with its format.');
+      const gw = Number(poolGameweek);
+      if (!Number.isInteger(gw) || gw < 1) throw new Error('Gameweek must be a whole number ≥ 1.');
       const lockMs = new Date(lockLocal).getTime();
       if (Number.isNaN(lockMs)) throw new Error('Pick a valid lock time.');
       const lockUnix = Math.floor(lockMs / 1000);
@@ -89,6 +108,7 @@ export default function AdminPage() {
         rakeBps = Math.round(pct * 100);
       }
 
+      setPendingMeta({ format: poolFormat, gameweek: gw });
       writeContract({
         address: TOURNAMENT_ADDRESS,
         abi: TOURNAMENT_ABI,
@@ -106,6 +126,25 @@ export default function AdminPage() {
     () => Array.from({ length: count }, (_, i) => count - i), // newest first
     [count],
   );
+
+  // Once the create tx confirms and poolCount reflects the new pool (id == count),
+  // register its format so the tournaments UI requires the matching squad.
+  useEffect(() => {
+    if (!confirmed || !pendingMeta || count < 1) return;
+    const poolId = count; // pools are 1-based; latest id == poolCount
+    setPoolMeta(poolAdminKey.trim(), poolId, {
+      format: pendingMeta.format,
+      gameweek: pendingMeta.gameweek,
+    })
+      .then(() =>
+        setMetaMsg({ tone: 'ok', text: `Pool #${poolId} tagged as ${pendingMeta.format === 'CLASSIC' ? 'Classic' : '5-Aside'}.` }),
+      )
+      .catch((e) =>
+        setMetaMsg({ tone: 'err', text: `Pool created, but tagging its format failed: ${e instanceof Error ? e.message : String(e)}. Check the admin key and re-tag from the pool list.` }),
+      )
+      .finally(() => setPendingMeta(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [confirmed, count, pendingMeta]);
 
   // ---- Render ---------------------------------------------------------
   return (
@@ -159,6 +198,8 @@ export default function AdminPage() {
 
             <SeasonAdminCard />
 
+            <BoostAdminCard />
+
             {/* Create pool */}
             <section className="mb-8 rounded-xl border border-line bg-navy2 p-5">
               <h2 className="mb-4 font-semibold">Create pool</h2>
@@ -191,6 +232,28 @@ export default function AdminPage() {
                 </div>
               )}
 
+              <div className="mb-4 grid grid-cols-2 gap-3">
+                <Field label="Squad format — who can enter">
+                  <select
+                    value={poolFormat}
+                    onChange={(e) => setPoolFormat(e.target.value)}
+                    className="w-full rounded-md border border-line bg-navy px-3 py-2 text-ice outline-none focus:border-volt"
+                  >
+                    <option value="FIVE_ASIDE">5-Aside (8-man)</option>
+                    <option value="CLASSIC">Classic (15-man)</option>
+                  </select>
+                </Field>
+                <Field label="Gameweek">
+                  <input
+                    value={poolGameweek}
+                    onChange={(e) => setPoolGameweek(e.target.value)}
+                    inputMode="numeric"
+                    placeholder="1"
+                    className="w-full rounded-md border border-line bg-navy px-3 py-2 text-ice outline-none focus:border-volt"
+                  />
+                </Field>
+              </div>
+
               <Field label="Entries close (lock time)">
                 <input
                   type="datetime-local"
@@ -199,6 +262,18 @@ export default function AdminPage() {
                   className="w-full rounded-md border border-line bg-navy px-3 py-2 text-ice outline-none focus:border-volt"
                 />
               </Field>
+
+              <div className="mt-3">
+                <Field label="Admin key (tags the pool's format)">
+                  <input
+                    type="password"
+                    value={poolAdminKey}
+                    onChange={(e) => setPoolAdminKey(e.target.value)}
+                    placeholder="x-admin-key"
+                    className="w-full rounded-md border border-line bg-navy px-3 py-2 text-ice outline-none focus:border-volt"
+                  />
+                </Field>
+              </div>
 
               <button
                 onClick={onCreate}
@@ -210,7 +285,8 @@ export default function AdminPage() {
 
               {formError && <Note tone="err">{formError}</Note>}
               {writeError && <Note tone="err">{parseErr(writeError)}</Note>}
-              {confirmed && <Note tone="ok">✓ Pool created.</Note>}
+              {confirmed && !pendingMeta && !metaMsg && <Note tone="ok">✓ Pool created.</Note>}
+              {metaMsg && <Note tone={metaMsg.tone}>{metaMsg.text}</Note>}
             </section>
 
             {/* Pool list */}
@@ -365,6 +441,135 @@ function SeasonAdminCard() {
         {busy ? 'Saving…' : 'Set active season'}
       </button>
       {msg && <Note tone={msg.tone}>{msg.text}</Note>}
+    </section>
+  );
+}
+
+/** Budget Boost controls: run the paid-sale "drop", and grant free boost
+ *  rewards to wallets or everyone at/above a streak. */
+function BoostAdminCard() {
+  const [adminKey, setAdminKey] = useState('');
+
+  // Sale gate
+  const [status, setStatus] = useState<BoostSaleStatus | null>(null);
+  const [note, setNote] = useState('');
+  const [closesAt, setClosesAt] = useState('');
+  const [saleBusy, setSaleBusy] = useState(false);
+  const [saleMsg, setSaleMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+
+  // Reward grants
+  const [addresses, setAddresses] = useState('');
+  const [minStreak, setMinStreak] = useState('');
+  const [reason, setReason] = useState('');
+  const [windowDays, setWindowDays] = useState('14');
+  const [grantBusy, setGrantBusy] = useState(false);
+  const [grantMsg, setGrantMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+
+  const refresh = () => fetchBoostStatus().then(setStatus).catch(() => setStatus(null));
+  useEffect(() => { refresh(); }, []);
+
+  async function toggleSale(open: boolean) {
+    setSaleBusy(true);
+    setSaleMsg(null);
+    try {
+      const s = await setBoostSale(adminKey.trim(), {
+        saleOpen: open,
+        note: note.trim() || undefined,
+        closesAt: closesAt ? new Date(closesAt).toISOString() : undefined,
+      });
+      setStatus(s);
+      setSaleMsg({ tone: 'ok', text: open ? '✓ Boost sale is LIVE.' : '✓ Boost sale closed.' });
+    } catch (e) {
+      setSaleMsg({ tone: 'err', text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setSaleBusy(false);
+    }
+  }
+
+  async function submitGrant() {
+    setGrantBusy(true);
+    setGrantMsg(null);
+    try {
+      const list = addresses
+        .split(/[\s,]+/)
+        .map((a) => a.trim())
+        .filter((a) => /^0x[0-9a-fA-F]{40}$/.test(a));
+      const body: { addresses?: string[]; minStreak?: number; reason?: string; windowDays?: number } = {
+        reason: reason.trim() || undefined,
+        windowDays: windowDays ? Number(windowDays) : undefined,
+      };
+      if (list.length) body.addresses = list;
+      if (minStreak) body.minStreak = Number(minStreak);
+      if (!body.addresses && body.minStreak === undefined) {
+        throw new Error('Enter wallet addresses and/or a minimum streak.');
+      }
+      const res = await grantBoost(adminKey.trim(), body);
+      setGrantMsg({ tone: 'ok', text: `✓ Granted ${res.granted} boost(s) (${res.skipped} skipped — already held one).` });
+    } catch (e) {
+      setGrantMsg({ tone: 'err', text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setGrantBusy(false);
+    }
+  }
+
+  return (
+    <section className="mb-8 rounded-xl border border-line bg-navy2 p-5">
+      <h2 className="mb-1 font-semibold">Budget Boost</h2>
+      <p className="mb-4 text-xs text-muted">
+        Run a paid-boost “drop” and gift free boosts as streak rewards.{' '}
+        {status && (
+          <span className={status.open ? 'text-volt' : 'text-amber-200'}>
+            Sale is currently <b>{status.open ? 'OPEN' : 'CLOSED'}</b>.
+          </span>
+        )}
+      </p>
+
+      <label className="mb-3 block">
+        <span className="mb-1 block text-xs uppercase tracking-wide text-muted">Admin key</span>
+        <input type="password" value={adminKey} onChange={(e) => setAdminKey(e.target.value)} placeholder="x-admin-key" className="w-full rounded-md border border-line bg-navy px-3 py-2 text-sm outline-none focus:border-volt" />
+      </label>
+
+      {/* Sale drop */}
+      <div className="mb-4 rounded-lg border border-line bg-navy p-3">
+        <h3 className="text-sm font-semibold">Paid sale (“drop”)</h3>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Promo note e.g. 🔥 +5% boost is live!" className="rounded-md border border-line bg-navy2 px-3 py-2 text-sm outline-none focus:border-volt" />
+          <label className="flex flex-col text-xs text-muted">
+            Auto-close at (optional)
+            <input type="datetime-local" value={closesAt} onChange={(e) => setClosesAt(e.target.value)} className="mt-1 rounded-md border border-line bg-navy2 px-3 py-2 text-sm text-ice outline-none focus:border-volt" />
+          </label>
+        </div>
+        <div className="mt-3 flex gap-2">
+          <button onClick={() => toggleSale(true)} disabled={saleBusy} className="btn btn-sm disabled:opacity-40">Open sale</button>
+          <button onClick={() => toggleSale(false)} disabled={saleBusy} className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-muted transition hover:text-ice disabled:opacity-40">Close sale</button>
+        </div>
+        {saleMsg && <Note tone={saleMsg.tone}>{saleMsg.text}</Note>}
+      </div>
+
+      {/* Reward grants */}
+      <div className="rounded-lg border border-line bg-navy p-3">
+        <h3 className="text-sm font-semibold">Grant free boosts (streak rewards)</h3>
+        <p className="mt-0.5 text-xs text-muted">Gift a free +5% boost. Fill wallets and/or a minimum streak — recipients redeem it on-chain.</p>
+        <textarea value={addresses} onChange={(e) => setAddresses(e.target.value)} placeholder="0x… wallets, comma/space/newline separated (optional)" rows={2} className="mt-2 w-full rounded-md border border-line bg-navy2 px-3 py-2 text-sm outline-none focus:border-volt" />
+        <div className="mt-2 grid gap-2 sm:grid-cols-3">
+          <label className="flex flex-col text-xs text-muted">
+            Min streak (optional)
+            <input value={minStreak} onChange={(e) => setMinStreak(e.target.value)} inputMode="numeric" placeholder="e.g. 7" className="mt-1 rounded-md border border-line bg-navy2 px-3 py-2 text-sm text-ice outline-none focus:border-volt" />
+          </label>
+          <label className="flex flex-col text-xs text-muted">
+            Valid for (days)
+            <input value={windowDays} onChange={(e) => setWindowDays(e.target.value)} inputMode="numeric" className="mt-1 rounded-md border border-line bg-navy2 px-3 py-2 text-sm text-ice outline-none focus:border-volt" />
+          </label>
+          <label className="flex flex-col text-xs text-muted">
+            Reason (shown to user)
+            <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="7-day streak reward" className="mt-1 rounded-md border border-line bg-navy2 px-3 py-2 text-sm text-ice outline-none focus:border-volt" />
+          </label>
+        </div>
+        <button onClick={submitGrant} disabled={grantBusy} className="btn btn-sm mt-3 disabled:opacity-40">
+          {grantBusy ? 'Granting…' : 'Grant boosts'}
+        </button>
+        {grantMsg && <Note tone={grantMsg.tone}>{grantMsg.text}</Note>}
+      </div>
     </section>
   );
 }
