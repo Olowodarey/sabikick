@@ -5,7 +5,7 @@ import {
   useWaitForTransactionReceipt,
   useWriteContract,
 } from 'wagmi';
-import { celoSepolia } from 'wagmi/chains';
+import { ACTIVE_CHAIN } from '@/lib/chain';
 import { STREAK_ABI, STREAK_ADDRESS } from '@/lib/contract';
 import { fetchBoostGrants, type BoostGrant } from '@/lib/api';
 
@@ -64,7 +64,7 @@ export function BoostRewardCard({
             abi: STREAK_ABI,
             functionName: 'redeemBudgetBoost',
             args: [BigInt(g.nonce), BigInt(g.deadline), g.signature],
-            chainId: celoSepolia.id,
+            chainId: ACTIVE_CHAIN.id,
           })
         }
         disabled={busy}

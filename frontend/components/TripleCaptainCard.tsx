@@ -6,16 +6,16 @@ import {
   useWaitForTransactionReceipt,
   useWriteContract,
 } from 'wagmi';
-import { celoSepolia } from 'wagmi/chains';
-import { formatUnits } from 'viem';
+import { ACTIVE_CHAIN, formatUsd } from '@/lib/chain';
 import { STREAK_ABI, STREAK_ADDRESS } from '@/lib/contract';
-import { ERC20_ABI, USDM_ADDRESS } from '@/lib/tournament';
+import { ERC20_ABI } from '@/lib/tournament';
+import { StablecoinPicker, usePayToken } from '@/components/PayToken';
 
 const MAX_TC = 2;
 const STREAK_FOR_FREE = 30;
 
 /** Triple Captain shop card — hold up to 2 per season, earned FREE at a 30-day
- *  streak and/or bought with cUSD. Both routes share the on-chain 2-credit cap. */
+ *  streak and/or bought with a stablecoin (cUSD / USDC). Both share the 2-cap. */
 export function TripleCaptainCard({
   address,
   onChanged,
@@ -41,12 +41,10 @@ export function TripleCaptainCard({
     functionName: 'users',
     args: [address as `0x${string}`],
   });
-  const { data: allowance, refetch: refetchAllow } = useReadContract({
-    address: USDM_ADDRESS,
-    abi: ERC20_ABI,
-    functionName: 'allowance',
-    args: [address as `0x${string}`, STREAK_ADDRESS],
-  });
+
+  const stepPrice = (price as bigint | undefined) ?? BigInt(0); // USD, 18-dec
+  const { token, setToken, tokens, amount, needsApproval, refetchAllowance } =
+    usePayToken(STREAK_ADDRESS, stepPrice, address);
 
   const { writeContract, data: txHash, isPending, error } = useWriteContract();
   const { isLoading: confirming, isSuccess } = useWaitForTransactionReceipt({ hash: txHash });
@@ -54,17 +52,14 @@ export function TripleCaptainCard({
     if (isSuccess) {
       refetchCredits();
       refetchClaimed();
-      refetchAllow();
+      refetchAllowance();
       onChanged?.();
     }
-  }, [isSuccess, refetchCredits, refetchClaimed, refetchAllow, onChanged]);
+  }, [isSuccess, refetchCredits, refetchClaimed, refetchAllowance, onChanged]);
 
   const held = credits !== undefined ? Number(credits) : 0;
   const longest = user ? Number((user as readonly bigint[])[2]) : 0;
   const claimed = !!freeClaimed;
-  const stepPrice = (price as bigint | undefined) ?? BigInt(0);
-  const needsApproval = allowance !== undefined && (allowance as bigint) < stepPrice;
-
   const atCap = held >= MAX_TC;
   const canClaimFree = !claimed && !atCap && longest >= STREAK_FOR_FREE;
   const busy = isPending || confirming;
@@ -81,7 +76,6 @@ export function TripleCaptainCard({
         <span className="rounded-md bg-volt/15 px-2.5 py-1 text-xs font-semibold text-volt">{held}/{MAX_TC} held</span>
       </div>
 
-      {/* Two ways to get one. */}
       <div className="mt-3 grid gap-2">
         {/* FREE — 30-day streak */}
         <div className="rounded-lg border border-line bg-navy p-3">
@@ -93,7 +87,7 @@ export function TripleCaptainCard({
           </div>
           {!claimed && (
             <button
-              onClick={() => writeContract({ ...read, functionName: 'claimStreakTripleCaptain', args: [], chainId: celoSepolia.id })}
+              onClick={() => writeContract({ ...read, functionName: 'claimStreakTripleCaptain', args: [], chainId: ACTIVE_CHAIN.id })}
               disabled={busy || atCap || !canClaimFree}
               className="btn btn-sm mt-2 w-full disabled:opacity-40"
               title={atCap ? 'Already holding 2' : longest < STREAK_FOR_FREE ? 'Reach a 30-day streak first' : 'Claim your free Triple Captain'}
@@ -103,29 +97,29 @@ export function TripleCaptainCard({
           )}
         </div>
 
-        {/* PAID — cUSD */}
+        {/* PAID — stablecoin */}
         <div className="rounded-lg border border-line bg-navy p-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-semibold">💳 Buy with cUSD</span>
-            <span className="text-xs text-muted">{formatUnits(stepPrice, 18)} USDm</span>
+            <span className="text-sm font-semibold">💳 Buy for {formatUsd(stepPrice)}</span>
+            {!atCap && <StablecoinPicker token={token} tokens={tokens} onChange={setToken} disabled={busy} />}
           </div>
           {atCap ? (
             <p className="mt-2 text-xs text-volt">✓ At the {MAX_TC}/season cap.</p>
           ) : needsApproval ? (
             <button
-              onClick={() => writeContract({ address: USDM_ADDRESS, abi: ERC20_ABI, functionName: 'approve', args: [STREAK_ADDRESS, stepPrice], chainId: celoSepolia.id })}
+              onClick={() => writeContract({ address: token.address, abi: ERC20_ABI, functionName: 'approve', args: [STREAK_ADDRESS, amount], chainId: ACTIVE_CHAIN.id })}
               disabled={busy}
               className="btn btn-sm mt-2 w-full disabled:opacity-40"
             >
-              {busy ? 'Approving…' : `Approve ${formatUnits(stepPrice, 18)} USDm`}
+              {busy ? 'Approving…' : `Approve ${token.symbol}`}
             </button>
           ) : (
             <button
-              onClick={() => writeContract({ ...read, functionName: 'buyTripleCaptain', args: [], chainId: celoSepolia.id })}
+              onClick={() => writeContract({ ...read, functionName: 'buyTripleCaptain', args: [token.address], chainId: ACTIVE_CHAIN.id })}
               disabled={busy}
               className="btn btn-sm mt-2 w-full disabled:opacity-40"
             >
-              {busy ? 'Confirm…' : `Buy Triple Captain (${formatUnits(stepPrice, 18)} USDm)`}
+              {busy ? 'Confirm…' : `Buy Triple Captain (${formatUsd(stepPrice)} ${token.symbol})`}
             </button>
           )}
         </div>
@@ -144,7 +138,8 @@ function parseTcErr(err: unknown): string {
   if (msg.includes('TripleCaptainAtCap')) return 'Already holding 2 Triple Captains this season.';
   if (msg.includes('StreakTooShort')) return 'Reach a 30-day streak to claim the free one.';
   if (msg.includes('FreeTripleCaptainAlreadyClaimed')) return 'Free Triple Captain already claimed this season.';
-  if (msg.toLowerCase().includes('insufficient')) return 'Not enough USDm/CELO for this.';
+  if (msg.includes('TokenNotAccepted')) return 'That token isn’t accepted — pick another.';
+  if (msg.toLowerCase().includes('insufficient')) return 'Not enough balance for this.';
   if (msg.toLowerCase().includes('user rejected')) return 'Transaction rejected in wallet.';
   return msg.length > 120 ? msg.slice(0, 120) + '…' : msg;
 }

@@ -106,11 +106,11 @@ export const STREAK_ABI = [
     outputs: [{ name: '', type: 'uint256' }],
   },
   {
-    // V3: buy one +5% budget step with cUSD (needs USDm approval to this contract).
+    // Buy one +5% budget step, paying in an accepted stablecoin (needs approval).
     type: 'function',
     name: 'buyBudgetBoost',
     stateMutability: 'nonpayable',
-    inputs: [],
+    inputs: [{ name: 'token', type: 'address' }],
     outputs: [],
   },
   {
@@ -144,11 +144,11 @@ export const STREAK_ABI = [
     outputs: [],
   },
   {
-    // V5: buy one Triple Captain with cUSD (needs USDm approval to this contract).
+    // Buy one Triple Captain, paying in an accepted stablecoin (needs approval).
     type: 'function',
     name: 'buyTripleCaptain',
     stateMutability: 'nonpayable',
-    inputs: [],
+    inputs: [{ name: 'token', type: 'address' }],
     outputs: [],
   },
   {
@@ -199,12 +199,12 @@ export const STREAK_ABI = [
     outputs: [{ name: '', type: 'bool' }],
   },
   {
-    // Emergency (paid) transfer: spends a voucher if held, else charges USDm.
-    // The paid path for fantasy transfers beyond the free weekly allowance.
+    // Emergency (paid) transfer: spends a voucher if held, else charges the
+    // chosen stablecoin. The paid path for extra fantasy transfers.
     type: 'function',
     name: 'useEmergencyTransfer',
     stateMutability: 'nonpayable',
-    inputs: [],
+    inputs: [{ name: 'token', type: 'address' }],
     outputs: [],
   },
   {

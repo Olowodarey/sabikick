@@ -6,21 +6,18 @@ import {
   useWaitForTransactionReceipt,
   useWriteContract,
 } from 'wagmi';
-import { celoSepolia } from 'wagmi/chains';
-import { formatUnits } from 'viem';
+import { ACTIVE_CHAIN, formatUsd } from '@/lib/chain';
 import { STREAK_ABI, STREAK_ADDRESS } from '@/lib/contract';
-import { ERC20_ABI, USDM_ADDRESS } from '@/lib/tournament';
+import { ERC20_ABI } from '@/lib/tournament';
 import { fetchBoostStatus, type BoostSaleStatus } from '@/lib/api';
+import { StablecoinPicker, usePayToken } from '@/components/PayToken';
 
 const MAX_BOOST_BPS = 1500; // +15% hard cap (mirrors the contract)
 const eur = (n: number) => `€${n.toFixed(1)}m`;
 
-/** Deterministic Budget Boost purchase — buy a known +5% step for a known price,
- *  capped at +15%. Shared by the squad builder and the Club Shop so the on-chain
- *  approve/buy flow lives in exactly one place.
- *
- *  `baseBudget` is the format's base (60 for 5-Aside, 100 for Classic) so the
- *  card can show the before → after budget clearly. */
+/** Deterministic Budget Boost purchase — buy a known +5% step for a known $ price,
+ *  capped at +15%, paid in any accepted stablecoin (cUSD / USDC). Shared by the
+ *  squad builder and the Club Shop so the approve/buy flow lives in one place. */
 export function BudgetBoostCard({
   address,
   boostBps,
@@ -37,24 +34,22 @@ export function BudgetBoostCard({
     abi: STREAK_ABI,
     functionName: 'budgetBoostStepPrice',
   });
-  const { data: allowance, refetch: refetchAllow } = useReadContract({
-    address: USDM_ADDRESS,
-    abi: ERC20_ABI,
-    functionName: 'allowance',
-    args: [address as `0x${string}`, STREAK_ADDRESS],
-  });
+  const stepPrice = (price as bigint | undefined) ?? BigInt(0); // USD, 18-dec
+  const { token, setToken, tokens, amount, needsApproval, refetchAllowance } =
+    usePayToken(STREAK_ADDRESS, stepPrice, address);
+
   const { writeContract, data: txHash, isPending, error } = useWriteContract();
   const { isLoading: confirming, isSuccess } = useWaitForTransactionReceipt({ hash: txHash });
   useEffect(() => {
     if (isSuccess) {
-      refetchAllow();
+      refetchAllowance();
       onBought();
     }
-  }, [isSuccess, refetchAllow, onBought]);
+  }, [isSuccess, refetchAllowance, onBought]);
 
-  // Admin-controlled "drop". The on-chain `boostSaleOpen` (V6) is the hard gate;
-  // pre-V6 that read reverts, so we fall back to the backend flag. The backend
-  // status still drives the promo note + scheduled window either way.
+  // Admin-controlled "drop": on-chain `boostSaleOpen` is the hard gate; if that
+  // read reverts (older contract), fall back to the backend flag. Backend status
+  // still drives the promo note + scheduled window.
   const [sale, setSale] = useState<BoostSaleStatus | null>(null);
   useEffect(() => {
     fetchBoostStatus().then(setSale).catch(() => setSale(null));
@@ -69,10 +64,9 @@ export function BudgetBoostCard({
   const opensLater = sale?.opensAt ? new Date(sale.opensAt) > new Date() : false;
 
   const maxed = boostBps >= MAX_BOOST_BPS;
-  const stepPrice = (price as bigint | undefined) ?? BigInt(0);
-  const needsApproval = allowance !== undefined && (allowance as bigint) < stepPrice;
   const effBudget = (baseBudget * (10000 + boostBps)) / 10000;
   const capPct = Math.min(100, (boostBps / MAX_BOOST_BPS) * 100);
+  const busy = isPending || confirming;
 
   return (
     <section className="rounded-xl border border-line bg-navy2 p-4">
@@ -80,7 +74,7 @@ export function BudgetBoostCard({
         <div>
           <h3 className="font-semibold">Budget Boost</h3>
           <p className="mt-0.5 text-xs text-muted">
-            Afford pricier players — ideal for joining mid-season when stars cost more. +5% steps up to +15%. Free at 14/30/60-day streaks, or top up in USDm.
+            Afford pricier players — ideal for joining mid-season. +5% steps up to +15%. Free at 14/30/60-day streaks, or top up with a stablecoin.
           </p>
         </div>
         <span className="rounded-md bg-volt/15 px-2.5 py-1 text-xs font-semibold text-volt">+{boostBps / 100}%</span>
@@ -120,27 +114,34 @@ export function BudgetBoostCard({
               <span> · opens {new Date(sale.opensAt).toLocaleString()}</span>
             )}
           </div>
-        ) : needsApproval ? (
-          <button
-            onClick={() => writeContract({ address: USDM_ADDRESS, abi: ERC20_ABI, functionName: 'approve', args: [STREAK_ADDRESS, stepPrice], chainId: celoSepolia.id })}
-            disabled={isPending || confirming}
-            className="btn btn-sm w-full disabled:opacity-40"
-          >
-            {isPending ? 'Confirm…' : confirming ? 'Approving…' : `Approve ${formatUnits(stepPrice, 18)} USDm`}
-          </button>
         ) : (
-          <button
-            onClick={() => writeContract({ address: STREAK_ADDRESS, abi: STREAK_ABI, functionName: 'buyBudgetBoost', args: [], chainId: celoSepolia.id })}
-            disabled={isPending || confirming || stepPrice === BigInt(0)}
-            className="btn btn-sm w-full disabled:opacity-40"
-          >
-            {isPending ? 'Confirm…' : confirming ? 'Buying…' : `Buy +5% (${formatUnits(stepPrice, 18)} USDm)`}
-          </button>
+          <>
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-sm font-semibold text-ice">{formatUsd(stepPrice)} / +5%</span>
+              <StablecoinPicker token={token} tokens={tokens} onChange={setToken} disabled={busy} />
+            </div>
+            {needsApproval ? (
+              <button
+                onClick={() => writeContract({ address: token.address, abi: ERC20_ABI, functionName: 'approve', args: [STREAK_ADDRESS, amount], chainId: ACTIVE_CHAIN.id })}
+                disabled={busy}
+                className="btn btn-sm w-full disabled:opacity-40"
+              >
+                {isPending ? 'Confirm…' : confirming ? 'Approving…' : `Approve ${token.symbol}`}
+              </button>
+            ) : (
+              <button
+                onClick={() => writeContract({ address: STREAK_ADDRESS, abi: STREAK_ABI, functionName: 'buyBudgetBoost', args: [token.address], chainId: ACTIVE_CHAIN.id })}
+                disabled={busy || stepPrice === BigInt(0)}
+                className="btn btn-sm w-full disabled:opacity-40"
+              >
+                {isPending ? 'Confirm…' : confirming ? 'Buying…' : `Buy +5% (${formatUsd(stepPrice)} ${token.symbol})`}
+              </button>
+            )}
+          </>
         )}
         {error && <p className="mt-2 text-xs text-red-300">{parseBoostErr(error)}</p>}
       </div>
 
-      {/* Ethical / anti-pay-to-win note (roadmap P1.4). */}
       <p className="mt-3 text-[11px] text-muted">
         Capped at +15% — paying only buys <span className="text-ice">speed</span>, never a bigger ceiling than a committed free player reaches.
       </p>
@@ -151,7 +152,9 @@ export function BudgetBoostCard({
 function parseBoostErr(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err);
   if (msg.includes('BudgetBoostAtCap')) return 'Already at the +15% cap.';
-  if (msg.toLowerCase().includes('insufficient')) return 'Not enough USDm/CELO for this.';
+  if (msg.includes('BoostSaleClosed')) return 'The boost sale is closed right now.';
+  if (msg.includes('TokenNotAccepted')) return 'That token isn’t accepted — pick another.';
+  if (msg.toLowerCase().includes('insufficient')) return 'Not enough balance for this.';
   if (msg.toLowerCase().includes('user rejected')) return 'Transaction rejected in wallet.';
   return msg.length > 120 ? msg.slice(0, 120) + '…' : msg;
 }

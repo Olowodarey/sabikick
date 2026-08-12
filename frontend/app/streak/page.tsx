@@ -10,7 +10,7 @@ import {
   useWaitForTransactionReceipt,
   useWriteContract,
 } from 'wagmi';
-import { celoSepolia } from 'wagmi/chains';
+import { ACTIVE_CHAIN } from '@/lib/chain';
 import { fetchCheckInVoucher, fetchQuizStreaks, type QuizStreaks } from '@/lib/api';
 import { STREAK_ABI, STREAK_ADDRESS } from '@/lib/contract';
 import { BoostRewardCard } from '@/components/BoostRewardCard';
@@ -28,7 +28,7 @@ export default function StreakPage() {
   const { address, isConnected, chainId } = useAccount();
   const { connect, connectors, isPending: connecting } = useConnect();
   const { switchChain } = useSwitchChain();
-  const wrongNetwork = isConnected && chainId !== celoSepolia.id;
+  const wrongNetwork = isConnected && chainId !== ACTIVE_CHAIN.id;
 
   const read = { address: STREAK_ADDRESS, abi: STREAK_ABI } as const;
   const { data: user, refetch: refetchUser } = useReadContract({
@@ -97,7 +97,7 @@ export default function StreakPage() {
         ...read,
         functionName: 'submitDailyQuiz',
         args: [BigInt(v.day), BigInt(v.deadline), v.signature],
-        chainId: celoSepolia.id,
+        chainId: ACTIVE_CHAIN.id,
       });
     } catch (e) {
       setGettingVoucher(false);
@@ -131,8 +131,8 @@ export default function StreakPage() {
 
         {wrongNetwork && (
           <Panel>
-            <p className="mb-4 text-muted">Wrong network — SabiKick runs on Celo Sepolia.</p>
-            <button onClick={() => switchChain({ chainId: celoSepolia.id })} className="btn">Switch to Celo Sepolia</button>
+            <p className="mb-4 text-muted">Wrong network — SabiKick runs on {ACTIVE_CHAIN.name}.</p>
+            <button onClick={() => switchChain({ chainId: ACTIVE_CHAIN.id })} className="btn">Switch to {ACTIVE_CHAIN.name}</button>
           </Panel>
         )}
 
@@ -196,7 +196,7 @@ export default function StreakPage() {
                             <span className="text-xs text-muted">🃏 Free Triple Captain claimed this season.</span>
                           ) : canClaimTc ? (
                             <button
-                              onClick={() => writeContract({ ...read, functionName: 'claimStreakTripleCaptain', args: [], chainId: celoSepolia.id })}
+                              onClick={() => writeContract({ ...read, functionName: 'claimStreakTripleCaptain', args: [], chainId: ACTIVE_CHAIN.id })}
                               disabled={busy}
                               className="btn btn-sm disabled:opacity-40"
                             >

@@ -10,7 +10,7 @@ import {
   useWaitForTransactionReceipt,
   useWriteContract,
 } from 'wagmi';
-import { celoSepolia } from 'wagmi/chains';
+import { ACTIVE_CHAIN } from '@/lib/chain';
 import { formatUnits, keccak256, toHex } from 'viem';
 import { fetchEntry, fetchPoolMeta, type FantasyEntry, type PoolMeta } from '@/lib/api';
 import {
@@ -31,7 +31,7 @@ export default function TournamentsPage() {
   const { address, isConnected, chainId } = useAccount();
   const { connect, connectors, isPending: connecting } = useConnect();
   const { switchChain } = useSwitchChain();
-  const wrongNetwork = isConnected && chainId !== celoSepolia.id;
+  const wrongNetwork = isConnected && chainId !== ACTIVE_CHAIN.id;
 
   const [meta, setMeta] = useState<Map<number, PoolMeta>>(new Map());
   useEffect(() => {
@@ -74,8 +74,8 @@ export default function TournamentsPage() {
 
         {wrongNetwork && (
           <Panel>
-            <p className="mb-4 text-muted">Wrong network — SabiKick runs on Celo Sepolia.</p>
-            <button onClick={() => switchChain({ chainId: celoSepolia.id })} className="btn">Switch to Celo Sepolia</button>
+            <p className="mb-4 text-muted">Wrong network — SabiKick runs on {ACTIVE_CHAIN.name}.</p>
+            <button onClick={() => switchChain({ chainId: ACTIVE_CHAIN.id })} className="btn">Switch to {ACTIVE_CHAIN.name}</button>
           </Panel>
         )}
 
@@ -178,11 +178,11 @@ function PoolCard({
   const needsApproval = !!allowance && allowance < p.entryFee;
 
   function doApprove() {
-    writeContract({ address: USDM_ADDRESS, abi: ERC20_ABI, functionName: 'approve', args: [TOURNAMENT_ADDRESS, p!.entryFee], chainId: celoSepolia.id });
+    writeContract({ address: USDM_ADDRESS, abi: ERC20_ABI, functionName: 'approve', args: [TOURNAMENT_ADDRESS, p!.entryFee], chainId: ACTIVE_CHAIN.id });
   }
   function doEnter() {
     if (!squadHash) return;
-    writeContract({ address: TOURNAMENT_ADDRESS, abi: TOURNAMENT_ABI, functionName: 'enter', args: [BigInt(poolId), squadHash as `0x${string}`], chainId: celoSepolia.id });
+    writeContract({ address: TOURNAMENT_ADDRESS, abi: TOURNAMENT_ABI, functionName: 'enter', args: [BigInt(poolId), squadHash as `0x${string}`], chainId: ACTIVE_CHAIN.id });
   }
 
   return (

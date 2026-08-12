@@ -8,7 +8,7 @@ import {
   useSignMessage,
   useSwitchChain,
 } from 'wagmi';
-import { celoSepolia } from 'wagmi/chains';
+import { ACTIVE_CHAIN } from '@/lib/chain';
 import {
   CHIPS,
   buildSquad,
@@ -77,7 +77,7 @@ export default function FantasyPage() {
   const { connect, connectors, isPending: connecting } = useConnect();
   const { switchChain } = useSwitchChain();
   const { signMessageAsync } = useSignMessage();
-  const wrongNetwork = isConnected && chainId !== celoSepolia.id;
+  const wrongNetwork = isConnected && chainId !== ACTIVE_CHAIN.id;
   const sign: Signer = useCallback(
     (message: string) => signMessageAsync({ message }),
     [signMessageAsync],
@@ -169,8 +169,8 @@ export default function FantasyPage() {
 
         {wrongNetwork && (
           <Panel>
-            <p className="mb-4 text-muted">Wrong network — SabiKick runs on Celo Sepolia.</p>
-            <button onClick={() => switchChain({ chainId: celoSepolia.id })} className="btn">Switch to Celo Sepolia</button>
+            <p className="mb-4 text-muted">Wrong network — SabiKick runs on {ACTIVE_CHAIN.name}.</p>
+            <button onClick={() => switchChain({ chainId: ACTIVE_CHAIN.id })} className="btn">Switch to {ACTIVE_CHAIN.name}</button>
           </Panel>
         )}
 

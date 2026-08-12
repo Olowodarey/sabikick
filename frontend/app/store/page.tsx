@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useAccount, useConnect, useSwitchChain } from 'wagmi';
-import { celoSepolia } from 'wagmi/chains';
+import { ACTIVE_CHAIN } from '@/lib/chain';
 import {
   CHIPS,
   fetchBudget,
@@ -25,7 +25,7 @@ export default function StorePage() {
   const { address, isConnected, chainId } = useAccount();
   const { connect, connectors, isPending: connecting } = useConnect();
   const { switchChain } = useSwitchChain();
-  const wrongNetwork = isConnected && chainId !== celoSepolia.id;
+  const wrongNetwork = isConnected && chainId !== ACTIVE_CHAIN.id;
 
   const [format, setFormat] = useState<FormatId>('CLASSIC');
   const cfg = FORMATS.find((f) => f.id === format)!;
@@ -90,8 +90,8 @@ export default function StorePage() {
 
         {wrongNetwork && (
           <Panel>
-            <p className="mb-4 text-muted">Wrong network — SabiKick runs on Celo Sepolia.</p>
-            <button onClick={() => switchChain({ chainId: celoSepolia.id })} className="btn">Switch to Celo Sepolia</button>
+            <p className="mb-4 text-muted">Wrong network — SabiKick runs on {ACTIVE_CHAIN.name}.</p>
+            <button onClick={() => switchChain({ chainId: ACTIVE_CHAIN.id })} className="btn">Switch to {ACTIVE_CHAIN.name}</button>
           </Panel>
         )}
 

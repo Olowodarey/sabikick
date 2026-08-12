@@ -6,7 +6,7 @@ import {
   useDisconnect,
   useSwitchChain,
 } from 'wagmi';
-import { celoSepolia } from 'wagmi/chains';
+import { ACTIVE_CHAIN } from '@/lib/chain';
 
 /** Wallet connect / address / network button for the nav. */
 export function ConnectButton({
@@ -33,12 +33,12 @@ export function ConnectButton({
     );
   }
 
-  if (chainId !== celoSepolia.id) {
+  if (chainId !== ACTIVE_CHAIN.id) {
     return (
       <button
         type="button"
         className={className}
-        onClick={() => switchChain({ chainId: celoSepolia.id })}
+        onClick={() => switchChain({ chainId: ACTIVE_CHAIN.id })}
       >
         Wrong network — switch
       </button>

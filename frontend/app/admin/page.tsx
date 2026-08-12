@@ -9,7 +9,7 @@ import {
   useWaitForTransactionReceipt,
   useWriteContract,
 } from 'wagmi';
-import { celoSepolia } from 'wagmi/chains';
+import { ACTIVE_CHAIN } from '@/lib/chain';
 import { formatUnits, parseUnits } from 'viem';
 import {
   POOL_STATUS,
@@ -34,7 +34,7 @@ export default function AdminPage() {
   const { connect, connectors, isPending: connecting } = useConnect();
   const { switchChain } = useSwitchChain();
 
-  const wrongNetwork = isConnected && chainId !== celoSepolia.id;
+  const wrongNetwork = isConnected && chainId !== ACTIVE_CHAIN.id;
 
   const { data: owner } = useReadContract({
     address: TOURNAMENT_ADDRESS,
@@ -115,7 +115,7 @@ export default function AdminPage() {
         abi: TOURNAMENT_ABI,
         functionName: 'createPool',
         args: [feeWei, BigInt(lockUnix), rakeBps],
-        chainId: celoSepolia.id,
+        chainId: ACTIVE_CHAIN.id,
       });
     } catch (e) {
       setFormError(e instanceof Error ? e.message : String(e));
@@ -171,9 +171,9 @@ export default function AdminPage() {
 
         {wrongNetwork && (
           <Panel>
-            <p className="mb-4 text-muted">Wrong network — SabiKick runs on Celo Sepolia.</p>
-            <button onClick={() => switchChain({ chainId: celoSepolia.id })} className="btn">
-              Switch to Celo Sepolia
+            <p className="mb-4 text-muted">Wrong network — SabiKick runs on {ACTIVE_CHAIN.name}.</p>
+            <button onClick={() => switchChain({ chainId: ACTIVE_CHAIN.id })} className="btn">
+              Switch to {ACTIVE_CHAIN.name}
             </button>
           </Panel>
         )}
@@ -365,7 +365,7 @@ function PoolRow({
               abi: TOURNAMENT_ABI,
               functionName: 'cancelPool',
               args: [BigInt(poolId)],
-              chainId: celoSepolia.id,
+              chainId: ACTIVE_CHAIN.id,
             })
           }
           disabled={isPending || confirming}
@@ -573,14 +573,14 @@ function BoostAdminCard() {
           {v6Live && (
             <div className="mt-2 flex gap-2">
               <button
-                onClick={() => writeChain({ address: STREAK_ADDRESS, abi: STREAK_ABI, functionName: 'setBoostSaleOpen', args: [true], chainId: celoSepolia.id })}
+                onClick={() => writeChain({ address: STREAK_ADDRESS, abi: STREAK_ABI, functionName: 'setBoostSaleOpen', args: [true], chainId: ACTIVE_CHAIN.id })}
                 disabled={chainBusy}
                 className="btn btn-sm disabled:opacity-40"
               >
                 {chainBusy ? '…' : 'Open on-chain'}
               </button>
               <button
-                onClick={() => writeChain({ address: STREAK_ADDRESS, abi: STREAK_ABI, functionName: 'setBoostSaleOpen', args: [false], chainId: celoSepolia.id })}
+                onClick={() => writeChain({ address: STREAK_ADDRESS, abi: STREAK_ABI, functionName: 'setBoostSaleOpen', args: [false], chainId: ACTIVE_CHAIN.id })}
                 disabled={chainBusy}
                 className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-muted transition hover:text-ice disabled:opacity-40"
               >
@@ -674,7 +674,7 @@ function PriceRow({
       setInputErr('Enter a valid USDm amount (e.g. 1 or 0.5).');
       return;
     }
-    writeContract({ address: STREAK_ADDRESS, abi: STREAK_ABI, functionName: writeFn, args: [amount], chainId: celoSepolia.id });
+    writeContract({ address: STREAK_ADDRESS, abi: STREAK_ABI, functionName: writeFn, args: [amount], chainId: ACTIVE_CHAIN.id });
   }
 
   return (
