@@ -21,7 +21,7 @@ const spaceGrotesk = Space_Grotesk({
 export const metadata: Metadata = {
   title: "SabiKick — You sabi ball? Prove am.",
   description:
-    "SabiKick is a daily skill-based football competition. Daily quiz, 7-pick fantasy and streaks. Compete with friends and win real cUSD from sponsor-funded prizes. Always free to play — no stakes, ever.",
+    "SabiKick is a daily skill-based football competition. Daily quiz, 7-pick fantasy and streaks. Compete with friends and win real USDC from sponsor-funded prizes. Always free to play — no stakes, ever.",
 };
 
 export default function RootLayout({

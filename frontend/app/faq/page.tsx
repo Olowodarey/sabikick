@@ -29,7 +29,7 @@ export default function FaqPage() {
           </Faq>
           <Faq q="Can I play — and win — for free?">
             Yes. Every mode has a <b className="text-ice">free way to play</b>, and free players can
-            reach every ceiling. <b className="text-ice">Sponsored pools</b> even add real cUSD prizes
+            reach every ceiling. <b className="text-ice">Sponsored pools</b> even add real USDC prizes
             with no entry fee, so you can win money without ever paying in.
           </Faq>
           <Faq q="What decides who wins prizes?">
@@ -51,15 +51,14 @@ export default function FaqPage() {
             you&apos;re short on time. Keeping a streak unlocks budget boosts and a free Triple Captain.
           </Faq>
           <Faq q="How do prizes get paid out?">
-            Automatically, by <b className="text-ice">smart contract</b> on the Celo blockchain. Pool
+            Automatically, by <b className="text-ice">smart contract</b> on the Stellar network. Pool
             rules — entry fee, the transparent platform fee (capped at 10%), and the prize split — are
             public and enforced on-chain. Winnings land straight in your wallet; there&apos;s no
             company approval step to trust.
           </Faq>
           <Faq q="What wallet do I need?">
-            Any Celo-compatible wallet works, and it&apos;s built to feel great in{' '}
-            <b className="text-ice">MiniPay</b>. You keep full custody of your funds — SabiKick never
-            holds your money. The app runs on <b className="text-ice">Celo Sepolia</b>.
+            Any Stellar wallet works, and you keep full custody of your funds — SabiKick never
+            holds your money. The app runs on <b className="text-ice">Stellar Testnet</b>.
           </Faq>
           <Faq q="Which players and leagues can I pick?">
             A combined <b className="text-ice">Premier League + LaLiga</b> pool — so Salah and Mbappé
@@ -73,7 +72,7 @@ export default function FaqPage() {
           </Faq>
           <Faq q="Is there a SabiKick token to buy?">
             No. There&apos;s <b className="text-ice">no app token and nothing to speculate on</b>.
-            Prizes and purchases use cUSD, a stablecoin. We keep it simple and skill-based on purpose.
+            Prizes and purchases use USDC, a stablecoin. We keep it simple and skill-based on purpose.
           </Faq>
         </div>
 

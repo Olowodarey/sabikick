@@ -6,7 +6,7 @@ export function Hero() {
       <div className="wrap hero-in">
         <div>
           <span className="kicker">
-            Daily football skill game · Built on Celo
+            Daily football skill game · Built on Stellar
           </span>
           <h1 className="display">
             You sabi ball?
@@ -28,7 +28,7 @@ export function Hero() {
             </a>
           </div>
           <p className="hero-note">
-            Launching first inside MiniPay — the wallet 15M+ people already use.
+            Works with your Stellar wallet — no new app to download.
           </p>
         </div>
         <QuizCard />

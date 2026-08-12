@@ -8,12 +8,12 @@ const STATS: readonly Stat[] = [
   {
     big: "<$0.01",
     title: "Transaction cost",
-    body: "Built on Celo — playing costs less than one cent in gas, paid in stablecoins.",
+    body: "Built on Stellar — playing costs less than one cent in fees, paid in stablecoins.",
   },
   {
-    big: "15M+",
-    title: "Wallets ready",
-    body: "Launching inside MiniPay, the stablecoin wallet millions already trust across Africa.",
+    big: "5s",
+    title: "Settlement time",
+    body: "Stellar confirms transactions in seconds, so payouts land in your wallet almost instantly.",
   },
   {
     big: "100%",

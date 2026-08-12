@@ -28,7 +28,7 @@ export default function LeaderboardPage() {
         <header className="mb-5">
           <h1 className="display text-4xl text-volt">Standings</h1>
           <p className="mt-1 text-sm text-muted">
-            Fantasy skill wins the cUSD prizes. Quiz is the training-ground board. The Season Pass
+            Fantasy skill wins the USDC prizes. Quiz is the training-ground board. The Season Pass
             rewards everyone who plays.
           </p>
         </header>

@@ -850,7 +850,7 @@ export async function fetchLeaderboard(limit = 50): Promise<LeaderboardEntry[]> 
   return res.json();
 }
 
-// ---- Fantasy leaderboards (competitive, cUSD prizes) -----------------
+// ---- Fantasy leaderboards (competitive, USDC prizes) -----------------
 
 export type LeaderboardPeriod = 'month' | 'season';
 

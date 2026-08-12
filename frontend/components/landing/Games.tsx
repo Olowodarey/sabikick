@@ -15,7 +15,7 @@ const GAMES: readonly Game[] = [
   {
     eyebrow: "ALL WEEK",
     title: "7-pick fantasy",
-    body: "5 starters, 2 subs, one captain, one budget. Auto-subs rescue you if your player doesn't feature. Build your team in the time of one bus ride — free to play, win real cUSD from sponsored prizes.",
+    body: "5 starters, 2 subs, one captain, one budget. Auto-subs rescue you if your player doesn't feature. Build your team in the time of one bus ride — free to play, win real USDC from sponsored prizes.",
     chip: "Free · sponsored prizes",
   },
   {

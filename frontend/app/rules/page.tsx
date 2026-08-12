@@ -60,7 +60,7 @@ export default function RulesPage() {
           <p className="mb-2 text-muted">You can <b>grow your budget by up to +15%</b>, in two ways that share the <b>same cap</b>:</p>
           <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted marker:text-volt">
             <li><b>Free — keep a daily streak.</b> Budget unlocks at 14, 30 and 60 days. Log in every day and you reach the full boost without paying a cent.</li>
-            <li><b>Top up with cUSD.</b> In a hurry? Buy budget with cUSD, up to the very same +15% cap.</li>
+            <li><b>Top up with USDC.</b> In a hurry? Buy budget with USDC, up to the very same +15% cap.</li>
           </ul>
           <p className="mt-2 text-sm text-muted">Because both paths cap at +15%, paying only gets you there faster — a committed free player ends up with exactly the same budget. Nobody can buy an unlimited edge.</p>
         </Section>
@@ -69,7 +69,7 @@ export default function RulesPage() {
           <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted marker:text-volt">
             <li><b>Transfer window:</b> open 2 fixed days each week to change your squad freely.</li>
             <li><b>Weekend emergency transfers:</b> if a player is injured, suspended or dropped after the window closes, you can rescue your squad — <b>5-Aside: up to 1</b> emergency transfer, <b>Classic: up to 2</b> per gameweek.</li>
-            <li>Pay for an emergency transfer with <b>cUSD</b>, or spend a <b>free voucher</b> earned from your streak.</li>
+            <li>Pay for an emergency transfer with <b>USDC</b>, or spend a <b>free voucher</b> earned from your streak.</li>
             <li>Emergency transfers are <b>rescue-only</b> — they can only replace a flagged (injured/suspended/benched) player, never react to confirmed line-ups. That keeps it fair, not pay-to-win.</li>
           </ul>
         </Section>
@@ -88,8 +88,8 @@ export default function RulesPage() {
             <li>Every game has a <b>free-to-play</b> version, always.</li>
             <li>Optional <b>paid tournaments</b> run alongside: pay an entry fee, and winners split the pot. A small transparent platform fee (up to 10%) comes off the top — the rest goes to players. No house betting against you.</li>
             <li>Prizes are <b>top-heavy</b> but the more managers enter, the more people win.</li>
-            <li><b>Sponsored pools</b> add prize money with <b>no fee taken</b> — 100% to winners — so free players can win real cUSD too.</li>
-            <li>Winnings land in your MiniPay wallet <b>instantly</b>, paid by smart contract.</li>
+            <li><b>Sponsored pools</b> add prize money with <b>no fee taken</b> — 100% to winners — so free players can win real USDC too.</li>
+            <li>Winnings land in your Stellar wallet <b>instantly</b>, paid by smart contract.</li>
           </ul>
         </Section>
 

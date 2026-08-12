@@ -3,7 +3,7 @@ import Link from 'next/link';
 export const metadata = {
   title: 'About SabiKick — a skill game, not gambling',
   description:
-    'SabiKick is a free-to-play, skill-based football fantasy game on Celo. Compete on football knowledge and squad management — never against a bookie. No odds, no house, no loot boxes.',
+    'SabiKick is a free-to-play, skill-based football fantasy game on Stellar. Compete on football knowledge and squad management — never against a bookie. No odds, no house, no loot boxes.',
 };
 
 export default function AboutPage() {
@@ -36,12 +36,12 @@ export default function AboutPage() {
             SabiKick blends a <b className="text-ice">daily football quiz</b>, a{' '}
             <b className="text-ice">fantasy squad game</b> across two formats, and{' '}
             <b className="text-ice">head-to-head battles</b> — all settled transparently on the
-            Celo blockchain. There is <b className="text-ice">always a free way to play</b>, and
+            Stellar network. There is <b className="text-ice">always a free way to play</b>, and
             money can never buy a bigger advantage than a loyal free player reaches.
           </p>
           <p className="mt-3 text-muted">
             The loop is simple: <b className="text-ice">play daily → earn tools → win with those
-            tools → climb the leaderboard → win real cUSD.</b>
+            tools → climb the leaderboard → win real USDC.</b>
           </p>
         </Section>
 
@@ -83,8 +83,8 @@ export default function AboutPage() {
             <Step n={3} title="Win with your tools">
               Play one-shot <b className="text-ice">chips</b> (Triple Captain, Bench Boost), captain your best pick, and pick the right week to strike.
             </Step>
-            <Step n={4} title="Climb & win cUSD">
-              Your squad is scored on real match stats. Top the <b className="text-ice">monthly and season leaderboards</b> — ranked on fantasy skill only — to win from cUSD prize pools paid out on-chain.
+            <Step n={4} title="Climb & win USDC">
+              Your squad is scored on real match stats. Top the <b className="text-ice">monthly and season leaderboards</b> — ranked on fantasy skill only — to win from USDC prize pools paid out on-chain.
             </Step>
           </ol>
           <p className="mt-4 text-sm text-muted">
@@ -102,18 +102,18 @@ export default function AboutPage() {
             <Feature icon="🃏" title="Chips" href="/store">One-shot boosts like Triple Captain (up to 2 a season) and Bench Boost.</Feature>
             <Feature icon="⚔️" title="Compete" href="/compete">Battle a rival 1v1, or run a private league with your friends.</Feature>
             <Feature icon="🎟️" title="Tournaments" href="/tournaments">Optional paid pools where players split the pot — funded by players.</Feature>
-            <Feature icon="🏆" title="Leaderboards" href="/leaderboard">Monthly &amp; season boards ranked on fantasy skill, with cUSD prizes.</Feature>
+            <Feature icon="🏆" title="Leaderboards" href="/leaderboard">Monthly &amp; season boards ranked on fantasy skill, with USDC prizes.</Feature>
             <Feature icon="🎫" title="Season Pass" href="/season">Climb tiers by playing — everyone who shows up earns rewards.</Feature>
           </div>
         </Section>
 
         {/* On-chain trust */}
-        <Section title="Transparent by design — built on Celo">
+        <Section title="Transparent by design — built on Stellar">
           <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted marker:text-volt">
             <li>Prizes are held and paid out by <b className="text-ice">smart contracts</b> — not a company wallet you have to trust.</li>
-            <li>You keep custody of your funds in your own wallet (works great with <b className="text-ice">MiniPay</b>); winnings arrive automatically.</li>
+            <li>You keep custody of your funds in <b className="text-ice">your own Stellar wallet</b>; winnings arrive automatically.</li>
             <li>The rules of every pool — entry fee, the small transparent platform fee (capped at 10%), and the prize split — are public and enforced on-chain.</li>
-            <li><b className="text-ice">Sponsored pools</b> add prize money with no fee taken — 100% to winners — so free players can win real cUSD too.</li>
+            <li><b className="text-ice">Sponsored pools</b> add prize money with no fee taken — 100% to winners — so free players can win real USDC too.</li>
           </ul>
         </Section>
 

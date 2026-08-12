@@ -20,7 +20,7 @@ const MAX_TC = 2;
 const STREAK_FOR_FREE = 30;
 
 /** Triple Captain shop card — hold up to 2 per season, earned FREE at a 30-day
- *  streak and/or bought with a stablecoin (cUSD / USDC). Both share the 2-cap. */
+ *  streak and/or bought with a stablecoin (USDC). Both share the 2-cap. */
 export function TripleCaptainCard({
   address,
   onChanged,
