@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { useAccount } from 'wagmi';
+import { useWallet } from '@/lib/stellar/wallet';
 import {
   fetchSeasonProgress,
   type PassProgress,
@@ -26,7 +26,7 @@ const fmtDate = (ms: number) =>
  *  Self-contained (fetches its own data); rendered both on `/season` and as a
  *  tab on the Standings/Leaderboard page. */
 export function SeasonPass() {
-  const { address, isConnected } = useAccount();
+  const { address } = useWallet();
   const [progress, setProgress] = useState<PassProgress | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +45,7 @@ export function SeasonPass() {
     { intervalMs: 60_000, enabled: !!address },
   );
 
-  if (!isConnected) {
+  if (!address) {
     return (
       <div className="rounded-xl border border-line bg-navy2 p-6 text-muted">
         Connect your wallet (top-right) to see your Season Pass progress.

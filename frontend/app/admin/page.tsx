@@ -1,23 +1,29 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import {
-  useAccount,
-  useConnect,
-  useReadContract,
-  useSwitchChain,
-  useWaitForTransactionReceipt,
-  useWriteContract,
-} from 'wagmi';
-import { ACTIVE_CHAIN } from '@/lib/chain';
-import { formatUnits, parseUnits } from 'viem';
+import { useWallet } from '@/lib/stellar/wallet';
+import { useContractRead, useTxState } from '@/lib/stellar/hooks';
+import { formatUsd, parseUsd } from '@/lib/stellar/network';
 import {
   POOL_STATUS,
-  TOURNAMENT_ABI,
-  TOURNAMENT_ADDRESS,
-  type PoolView,
-} from '@/lib/tournament';
-import { STREAK_ABI, STREAK_ADDRESS } from '@/lib/contract';
+  cancelPool,
+  createPool,
+  getPool,
+  poolCount,
+  poolOwner,
+} from '@/lib/stellar/tournamentPool';
+import {
+  budgetBoostStepPrice,
+  boostSaleOpen,
+  emergencyTransferPrice,
+  penaltyFee,
+  setBoostSaleOpen,
+  setBudgetBoostStepPrice,
+  setEmergencyTransferPrice,
+  setPenaltyFee,
+  setTripleCaptainPrice,
+  tripleCaptainPrice,
+} from '@/lib/stellar/streakQuiz';
 import { useIsAdmin } from '@/lib/admin';
 import {
   createSeason,
@@ -30,25 +36,20 @@ import {
 } from '@/lib/api';
 
 export default function AdminPage() {
-  const { address, isConnected, chainId } = useAccount();
-  const { connect, connectors, isPending: connecting } = useConnect();
-  const { switchChain } = useSwitchChain();
+  const { address, signTransaction } = useWallet();
 
-  const wrongNetwork = isConnected && chainId !== ACTIVE_CHAIN.id;
+  const { data: owner } = useContractRead(
+    () => poolOwner(address!),
+    [address],
+    !!address,
+  );
+  const { data: poolCountRaw, refetch: refetchCount } = useContractRead(
+    () => poolCount(address!),
+    [address],
+    !!address,
+  );
 
-  const { data: owner } = useReadContract({
-    address: TOURNAMENT_ADDRESS,
-    abi: TOURNAMENT_ABI,
-    functionName: 'owner',
-  });
-  const { data: poolCount, refetch: refetchCount } = useReadContract({
-    address: TOURNAMENT_ADDRESS,
-    abi: TOURNAMENT_ABI,
-    functionName: 'poolCount',
-  });
-
-  const isOwner =
-    !!owner && !!address && owner.toLowerCase() === address.toLowerCase();
+  const isOwner = !!owner && !!address && owner === address;
 
   // UI-level gate: only the backend-configured admin wallet sees the admin
   // surface. (On-chain `owner` + backend admin key remain the real authority.)
@@ -68,15 +69,7 @@ export default function AdminPage() {
   // pool, to tag it with its format so entrants bring the matching squad.
   const [pendingMeta, setPendingMeta] = useState<{ format: string; gameweek: number } | null>(null);
 
-  const {
-    writeContract,
-    data: txHash,
-    isPending: signing,
-    error: writeError,
-    reset: resetWrite,
-  } = useWriteContract();
-  const { isLoading: confirming, isSuccess: confirmed } =
-    useWaitForTransactionReceipt({ hash: txHash });
+  const { run: runCreate, isPending: signing, isSuccess: confirmed, error: writeError, reset: resetWrite } = useTxState();
 
   useEffect(() => {
     if (confirmed) refetchCount();
@@ -97,11 +90,11 @@ export default function AdminPage() {
         throw new Error('Lock time must be in the future.');
       }
 
-      let feeWei = BigInt(0);
+      let fee = BigInt(0);
       let rakeBps = 0;
       if (!free) {
-        feeWei = parseUnits(entryFee || '0', 18);
-        if (feeWei <= BigInt(0)) throw new Error('Entry fee must be greater than 0.');
+        fee = parseUsd(entryFee || '0');
+        if (fee <= BigInt(0)) throw new Error('Entry fee must be greater than 0.');
         const pct = Number(rakePct);
         if (Number.isNaN(pct) || pct < 0 || pct > 10) {
           throw new Error('Cut rate must be between 0% and 10%.');
@@ -110,19 +103,13 @@ export default function AdminPage() {
       }
 
       setPendingMeta({ format: poolFormat, gameweek: gw });
-      writeContract({
-        address: TOURNAMENT_ADDRESS,
-        abi: TOURNAMENT_ABI,
-        functionName: 'createPool',
-        args: [feeWei, BigInt(lockUnix), rakeBps],
-        chainId: ACTIVE_CHAIN.id,
-      });
+      runCreate(() => createPool({ address: address!, signTransaction }, fee, BigInt(lockUnix), rakeBps));
     } catch (e) {
       setFormError(e instanceof Error ? e.message : String(e));
     }
   }
 
-  const count = poolCount ? Number(poolCount) : 0;
+  const count = poolCountRaw ? Number(poolCountRaw) : 0;
   const poolIds = useMemo(
     () => Array.from({ length: count }, (_, i) => count - i), // newest first
     [count],
@@ -156,29 +143,13 @@ export default function AdminPage() {
           <p className="mt-1 text-sm text-muted">Create & manage tournament pools.</p>
         </header>
 
-        {!isConnected && (
+        {!address && (
           <Panel>
-            <p className="mb-4 text-muted">Connect the admin wallet to manage pools.</p>
-            <div className="flex flex-col gap-2">
-              {connectors.map((c) => (
-                <button key={c.uid} onClick={() => connect({ connector: c })} disabled={connecting} className="btn">
-                  {connecting ? 'Connecting…' : `Connect ${c.name}`}
-                </button>
-              ))}
-            </div>
+            <p className="text-muted">Connect the admin wallet (top right) to manage pools.</p>
           </Panel>
         )}
 
-        {wrongNetwork && (
-          <Panel>
-            <p className="mb-4 text-muted">Wrong network — SabiKick runs on {ACTIVE_CHAIN.name}.</p>
-            <button onClick={() => switchChain({ chainId: ACTIVE_CHAIN.id })} className="btn">
-              Switch to {ACTIVE_CHAIN.name}
-            </button>
-          </Panel>
-        )}
-
-        {isConnected && !wrongNetwork && !admin && (
+        {address && !admin && (
           <Panel>
             <p className="text-muted">
               🔒 This area is restricted to the SabiKick admin wallet. The
@@ -187,7 +158,7 @@ export default function AdminPage() {
           </Panel>
         )}
 
-        {isConnected && !wrongNetwork && admin && (
+        {address && admin && (
           <>
             {!isOwner && (
               <p className="mb-6 rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
@@ -214,7 +185,7 @@ export default function AdminPage() {
 
               {!free && (
                 <div className="mb-4 grid grid-cols-2 gap-3">
-                  <Field label="Entry fee (USDm)">
+                  <Field label="Entry fee (USDC)">
                     <input
                       value={entryFee}
                       onChange={(e) => setEntryFee(e.target.value)}
@@ -280,14 +251,14 @@ export default function AdminPage() {
 
               <button
                 onClick={onCreate}
-                disabled={signing || confirming}
+                disabled={signing}
                 className="btn mt-4 w-full disabled:opacity-40"
               >
-                {signing ? 'Confirm in wallet…' : confirming ? 'Creating…' : 'Create pool'}
+                {signing ? 'Creating…' : 'Create pool'}
               </button>
 
               {formError && <Note tone="err">{formError}</Note>}
-              {writeError && <Note tone="err">{parseErr(writeError)}</Note>}
+              {writeError !== undefined && <Note tone="err">{parseErr(writeError)}</Note>}
               {confirmed && !pendingMeta && !metaMsg && <Note tone="ok">✓ Pool created.</Note>}
               {metaMsg && <Note tone={metaMsg.tone}>{metaMsg.text}</Note>}
             </section>
@@ -320,16 +291,14 @@ function PoolRow({
   isOwner: boolean;
   onChanged: () => void;
 }) {
-  const { data, refetch } = useReadContract({
-    address: TOURNAMENT_ADDRESS,
-    abi: TOURNAMENT_ABI,
-    functionName: 'getPool',
-    args: [BigInt(poolId)],
-  });
-  const p = data as PoolView | undefined;
+  const { address, signTransaction } = useWallet();
+  const { data: p, refetch } = useContractRead(
+    () => getPool(poolId, address!),
+    [poolId, address],
+    !!address,
+  );
 
-  const { writeContract, data: txHash, isPending, error } = useWriteContract();
-  const { isLoading: confirming, isSuccess } = useWaitForTransactionReceipt({ hash: txHash });
+  const { run, isPending, isSuccess, error } = useTxState();
   useEffect(() => {
     if (isSuccess) {
       refetch();
@@ -340,7 +309,7 @@ function PoolRow({
   if (!p) return <div className="rounded-xl border border-line bg-navy2 p-4 text-sm text-muted">Loading pool #{poolId}…</div>;
 
   const status = POOL_STATUS[p.status] ?? String(p.status);
-  const free = p.entryFee === BigInt(0);
+  const freePool = p.entryFee === BigInt(0);
   const lock = new Date(Number(p.lockTime) * 1000);
 
   return (
@@ -350,31 +319,23 @@ function PoolRow({
         <StatusPill status={status} />
       </div>
       <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-muted sm:grid-cols-3">
-        <Kv k="Entry" v={free ? 'Free' : `${formatUnits(p.entryFee, 18)} USDm`} />
-        <Kv k="Cut" v={free ? '0%' : `${p.rakeBps / 100}%`} />
+        <Kv k="Entry" v={freePool ? 'Free' : formatUsd(p.entryFee)} />
+        <Kv k="Cut" v={freePool ? '0%' : `${p.rakeBps / 100}%`} />
         <Kv k="Entrants" v={String(p.entrantCount)} />
-        <Kv k="Entry pot" v={`${formatUnits(p.entryTotal, 18)}`} />
-        <Kv k="Sponsor" v={`${formatUnits(p.sponsorTotal, 18)}`} />
+        <Kv k="Entry pot" v={formatUsd(p.entryTotal)} />
+        <Kv k="Sponsor" v={formatUsd(p.sponsorTotal)} />
         <Kv k="Locks" v={lock.toLocaleString()} />
       </div>
       {isOwner && status === 'Open' && (
         <button
-          onClick={() =>
-            writeContract({
-              address: TOURNAMENT_ADDRESS,
-              abi: TOURNAMENT_ABI,
-              functionName: 'cancelPool',
-              args: [BigInt(poolId)],
-              chainId: ACTIVE_CHAIN.id,
-            })
-          }
-          disabled={isPending || confirming}
+          onClick={() => run(() => cancelPool({ address: address!, signTransaction }, poolId))}
+          disabled={isPending}
           className="mt-3 rounded-md border border-red-500/40 px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/10 disabled:opacity-40"
         >
-          {isPending ? 'Confirm…' : confirming ? 'Cancelling…' : 'Cancel pool'}
+          {isPending ? 'Cancelling…' : 'Cancel pool'}
         </button>
       )}
-      {error && <Note tone="err">{parseErr(error)}</Note>}
+      {error !== undefined && <Note tone="err">{parseErr(error)}</Note>}
     </div>
   );
 }
@@ -451,6 +412,7 @@ function SeasonAdminCard() {
 /** Budget Boost controls: run the paid-sale "drop", and grant free boost
  *  rewards to wallets or everyone at/above a streak. */
 function BoostAdminCard() {
+  const { address, signTransaction } = useWallet();
   const [adminKey, setAdminKey] = useState('');
 
   // Sale gate
@@ -471,17 +433,17 @@ function BoostAdminCard() {
   const refresh = () => fetchBoostStatus().then(setStatus).catch(() => setStatus(null));
   useEffect(() => { refresh(); }, []);
 
-  // On-chain hard gate (V6). Reverts pre-V6 (function absent) → `onChainErr`.
-  const { data: onChainOpen, isError: onChainErr, refetch: refetchChain } = useReadContract({
-    address: STREAK_ADDRESS,
-    abi: STREAK_ABI,
-    functionName: 'boostSaleOpen',
-  });
-  const { writeContract: writeChain, data: chainTx, isPending: chainPending, error: chainError } = useWriteContract();
-  const { isLoading: chainConfirming, isSuccess: chainDone } = useWaitForTransactionReceipt({ hash: chainTx });
+  // On-chain hard gate. Resolves `undefined` until a contract is deployed →
+  // `onChainErr`-style fallback below.
+  const { data: onChainOpen, error: onChainErr, refetch: refetchChain } = useContractRead(
+    () => boostSaleOpen(address!),
+    [address],
+    !!address,
+  );
+  const { run: runChain, isPending: chainPending, isSuccess: chainDone, error: chainError } = useTxState();
   useEffect(() => { if (chainDone) refetchChain(); }, [chainDone, refetchChain]);
   const v6Live = onChainOpen !== undefined && !onChainErr;
-  const chainBusy = chainPending || chainConfirming;
+  const chainBusy = chainPending;
 
   async function toggleSale(open: boolean) {
     setSaleBusy(true);
@@ -508,7 +470,7 @@ function BoostAdminCard() {
       const list = addresses
         .split(/[\s,]+/)
         .map((a) => a.trim())
-        .filter((a) => /^0x[0-9a-fA-F]{40}$/.test(a));
+        .filter((a) => /^[GC][A-Z2-7]{55}$/.test(a));
       const body: { addresses?: string[]; minStreak?: number; reason?: string; windowDays?: number } = {
         reason: reason.trim() || undefined,
         windowDays: windowDays ? Number(windowDays) : undefined,
@@ -563,24 +525,24 @@ function BoostAdminCard() {
 
         <div className="mt-3 border-t border-line pt-3">
           <p className="text-xs text-muted">
-            Hard gate (on-chain, V6):{' '}
+            Hard gate (on-chain):{' '}
             {v6Live ? (
               <b className={onChainOpen ? 'text-volt' : 'text-amber-200'}>{onChainOpen ? 'OPEN' : 'CLOSED'}</b>
             ) : (
-              <span className="text-muted">not deployed yet — upgrade to V6 to enable</span>
+              <span className="text-muted">not deployed yet</span>
             )}
           </p>
           {v6Live && (
             <div className="mt-2 flex gap-2">
               <button
-                onClick={() => writeChain({ address: STREAK_ADDRESS, abi: STREAK_ABI, functionName: 'setBoostSaleOpen', args: [true], chainId: ACTIVE_CHAIN.id })}
+                onClick={() => runChain(() => setBoostSaleOpen({ address: address!, signTransaction }, true))}
                 disabled={chainBusy}
                 className="btn btn-sm disabled:opacity-40"
               >
                 {chainBusy ? '…' : 'Open on-chain'}
               </button>
               <button
-                onClick={() => writeChain({ address: STREAK_ADDRESS, abi: STREAK_ABI, functionName: 'setBoostSaleOpen', args: [false], chainId: ACTIVE_CHAIN.id })}
+                onClick={() => runChain(() => setBoostSaleOpen({ address: address!, signTransaction }, false))}
                 disabled={chainBusy}
                 className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-muted transition hover:text-ice disabled:opacity-40"
               >
@@ -588,7 +550,7 @@ function BoostAdminCard() {
               </button>
             </div>
           )}
-          {chainError && <Note tone="err">{parseErr(chainError)}</Note>}
+          {chainError !== undefined && <Note tone="err">{parseErr(chainError)}</Note>}
         </div>
       </div>
 
@@ -596,7 +558,7 @@ function BoostAdminCard() {
       <div className="rounded-lg border border-line bg-navy p-3">
         <h3 className="text-sm font-semibold">Grant free boosts (streak rewards)</h3>
         <p className="mt-0.5 text-xs text-muted">Gift a free +5% boost. Fill wallets and/or a minimum streak — recipients redeem it on-chain.</p>
-        <textarea value={addresses} onChange={(e) => setAddresses(e.target.value)} placeholder="0x… wallets, comma/space/newline separated (optional)" rows={2} className="mt-2 w-full rounded-md border border-line bg-navy2 px-3 py-2 text-sm outline-none focus:border-volt" />
+        <textarea value={addresses} onChange={(e) => setAddresses(e.target.value)} placeholder="G… wallets, comma/space/newline separated (optional)" rows={2} className="mt-2 w-full rounded-md border border-line bg-navy2 px-3 py-2 text-sm outline-none focus:border-volt" />
         <div className="mt-2 grid gap-2 sm:grid-cols-3">
           <label className="flex flex-col text-xs text-muted">
             Min streak (optional)
@@ -620,21 +582,21 @@ function BoostAdminCard() {
   );
 }
 
-/** Owner-only pricing for every on-chain shop item — set each price in USDm
+/** Owner-only pricing for every on-chain shop item — set each price in USDC
  *  (e.g. "Budget Boost is $1 this week"). Each row is a real owner transaction. */
 function ShopPricingCard() {
   return (
     <section className="mb-8 rounded-xl border border-line bg-navy2 p-5">
       <h2 className="mb-1 font-semibold">Shop pricing</h2>
       <p className="mb-4 text-xs text-muted">
-        Set each item’s price in USDm — takes effect immediately on-chain. (Owner
+        Set each item’s price in USDC — takes effect immediately on-chain. (Owner
         wallet only.) Tournament entry fees are set per-pool when you create a pool.
       </p>
       <div className="flex flex-col gap-3">
-        <PriceRow label="Budget Boost (+5% step)" readFn="budgetBoostStepPrice" writeFn="setBudgetBoostStepPrice" />
-        <PriceRow label="Triple Captain" readFn="tripleCaptainPrice" writeFn="setTripleCaptainPrice" />
-        <PriceRow label="Emergency transfer" readFn="emergencyTransferPrice" writeFn="setEmergencyTransferPrice" />
-        <PriceRow label="Streak recovery fee" readFn="penaltyFee" writeFn="setPenaltyFee" />
+        <PriceRow label="Budget Boost (+5% step)" readFn={budgetBoostStepPrice} writeFn={setBudgetBoostStepPrice} />
+        <PriceRow label="Triple Captain" readFn={tripleCaptainPrice} writeFn={setTripleCaptainPrice} />
+        <PriceRow label="Emergency transfer" readFn={emergencyTransferPrice} writeFn={setEmergencyTransferPrice} />
+        <PriceRow label="Streak recovery fee" readFn={penaltyFee} writeFn={setPenaltyFee} />
       </div>
     </section>
   );
@@ -646,35 +608,31 @@ function PriceRow({
   writeFn,
 }: {
   label: string;
-  readFn: 'budgetBoostStepPrice' | 'tripleCaptainPrice' | 'emergencyTransferPrice' | 'penaltyFee';
-  writeFn: 'setBudgetBoostStepPrice' | 'setTripleCaptainPrice' | 'setEmergencyTransferPrice' | 'setPenaltyFee';
+  readFn: (viewer: string) => Promise<bigint>;
+  writeFn: (signer: { address: string; signTransaction: (xdr: string) => Promise<string> }, price: bigint) => Promise<string>;
 }) {
-  const { data: cur, refetch } = useReadContract({
-    address: STREAK_ADDRESS,
-    abi: STREAK_ABI,
-    functionName: readFn,
-  });
+  const { address, signTransaction } = useWallet();
+  const { data: cur, refetch } = useContractRead(() => readFn(address!), [address], !!address);
   const [val, setVal] = useState('');
   const [inputErr, setInputErr] = useState<string | null>(null);
-  const { writeContract, data: tx, isPending, error } = useWriteContract();
-  const { isLoading: confirming, isSuccess } = useWaitForTransactionReceipt({ hash: tx });
+  const { run, isPending, isSuccess, error } = useTxState();
   useEffect(() => {
     if (isSuccess) refetch();
   }, [isSuccess, refetch]);
 
-  const busy = isPending || confirming;
-  const current = cur !== undefined ? `${formatUnits(cur as bigint, 18)} USDm` : '…';
+  const busy = isPending;
+  const current = cur !== undefined ? formatUsd(cur) : '…';
 
   function submit() {
     setInputErr(null);
     let amount: bigint;
     try {
-      amount = parseUnits((val || '').trim(), 18);
+      amount = parseUsd(val || '');
     } catch {
-      setInputErr('Enter a valid USDm amount (e.g. 1 or 0.5).');
+      setInputErr('Enter a valid USDC amount (e.g. 1 or 0.5).');
       return;
     }
-    writeContract({ address: STREAK_ADDRESS, abi: STREAK_ABI, functionName: writeFn, args: [amount], chainId: ACTIVE_CHAIN.id });
+    run(() => writeFn({ address: address!, signTransaction }, amount));
   }
 
   return (
@@ -688,7 +646,7 @@ function PriceRow({
           value={val}
           onChange={(e) => setVal(e.target.value)}
           inputMode="decimal"
-          placeholder="New price in USDm (e.g. 1)"
+          placeholder="New price in USDC (e.g. 1)"
           className="min-w-0 flex-1 rounded-md border border-line bg-navy2 px-3 py-2 text-sm outline-none focus:border-volt"
         />
         <button onClick={submit} disabled={busy || !val.trim()} className="btn btn-sm shrink-0 disabled:opacity-40">
@@ -696,7 +654,7 @@ function PriceRow({
         </button>
       </div>
       {inputErr && <p className="mt-1 text-xs text-red-300">{inputErr}</p>}
-      {error && <p className="mt-1 text-xs text-red-300">{parseErr(error)}</p>}
+      {error !== undefined && <p className="mt-1 text-xs text-red-300">{parseErr(error)}</p>}
       {isSuccess && <p className="mt-1 text-xs text-volt">✓ Price updated.</p>}
     </div>
   );
@@ -743,6 +701,6 @@ function parseErr(err: unknown): string {
   if (msg.includes('InvalidLockTime')) return 'Lock time must be in the future.';
   if (msg.includes('OwnableUnauthorizedAccount')) return 'Only the contract owner can do this.';
   if (msg.toLowerCase().includes('user rejected')) return 'Transaction rejected in wallet.';
-  if (msg.toLowerCase().includes('insufficient funds')) return 'Not enough CELO for gas.';
+  if (msg.toLowerCase().includes('insufficient funds')) return 'Not enough XLM for fees.';
   return msg.length > 140 ? msg.slice(0, 140) + '…' : msg;
 }

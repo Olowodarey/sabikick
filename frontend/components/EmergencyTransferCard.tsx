@@ -1,22 +1,23 @@
 'use client';
 
 import { useEffect } from 'react';
+import { useWallet } from '@/lib/stellar/wallet';
+import { useContractRead, useTxState } from '@/lib/stellar/hooks';
+import { formatUsd } from '@/lib/stellar/network';
 import {
-  useReadContract,
-  useWaitForTransactionReceipt,
-  useWriteContract,
-} from 'wagmi';
-import { ACTIVE_CHAIN, formatUsd } from '@/lib/chain';
-import { STREAK_ABI, STREAK_ADDRESS } from '@/lib/contract';
-import { ERC20_ABI } from '@/lib/tournament';
+  STREAK_CONTRACT_ID,
+  emergencyTransferPrice,
+  getUserState,
+  useEmergencyTransfer,
+} from '@/lib/stellar/streakQuiz';
+import { approve } from '@/lib/stellar/token';
 import { StablecoinPicker, usePayToken } from '@/components/PayToken';
 
 /**
  * Pay for one EXTRA (emergency) transfer — the on-chain half of transfers beyond
  * the free weekly allowance. Spends a streak transfer voucher if held (free),
- * otherwise charges the emergency price in a chosen stablecoin (cUSD / USDC).
- * Calls `onPaid` after success so the caller can re-check and let the manager
- * confirm their transfer.
+ * otherwise charges the emergency price in USDC. Calls `onPaid` after success so
+ * the caller can re-check and let the manager confirm their transfer.
  */
 export function EmergencyTransferCard({
   address,
@@ -25,24 +26,23 @@ export function EmergencyTransferCard({
   address: string;
   onPaid: () => void;
 }) {
-  const { data: price } = useReadContract({
-    address: STREAK_ADDRESS,
-    abi: STREAK_ABI,
-    functionName: 'emergencyTransferPrice',
-  });
-  const { data: user } = useReadContract({
-    address: STREAK_ADDRESS,
-    abi: STREAK_ABI,
-    functionName: 'users',
-    args: [address as `0x${string}`],
-  });
+  const { signTransaction } = useWallet();
+  const { data: price } = useContractRead(
+    () => emergencyTransferPrice(address),
+    [address],
+    !!address,
+  );
+  const { data: user } = useContractRead(
+    () => getUserState(address),
+    [address],
+    !!address,
+  );
 
-  const stepPrice = (price as bigint | undefined) ?? BigInt(0); // USD, 18-dec
+  const stepPrice = price ?? BigInt(0); // USD, 18-dec
   const { token, setToken, tokens, amount, needsApproval, refetchAllowance } =
-    usePayToken(STREAK_ADDRESS, stepPrice, address);
+    usePayToken(STREAK_CONTRACT_ID, stepPrice, address);
 
-  const { writeContract, data: txHash, isPending, error } = useWriteContract();
-  const { isLoading: confirming, isSuccess } = useWaitForTransactionReceipt({ hash: txHash });
+  const { run, isPending, isSuccess, error } = useTxState();
   useEffect(() => {
     if (isSuccess) {
       refetchAllowance();
@@ -50,9 +50,9 @@ export function EmergencyTransferCard({
     }
   }, [isSuccess, refetchAllowance, onPaid]);
 
-  const vouchers = user ? Number((user as readonly bigint[])[3]) : 0;
-  const busy = isPending || confirming;
-  const payArgs = { address: STREAK_ADDRESS, abi: STREAK_ABI, functionName: 'useEmergencyTransfer', args: [token.address], chainId: ACTIVE_CHAIN.id } as const;
+  const vouchers = user ? Number(user.vouchers) : 0;
+  const busy = isPending;
+  const pay = () => run(() => useEmergencyTransfer({ address, signTransaction }, token.address));
 
   return (
     <section className="mb-5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
@@ -71,30 +71,32 @@ export function EmergencyTransferCard({
       <div className="mt-3">
         {vouchers > 0 ? (
           <button
-            onClick={() => writeContract(payArgs)}
+            onClick={pay}
             disabled={busy}
             className="btn btn-sm w-full disabled:opacity-40"
           >
-            {isPending ? 'Confirm…' : confirming ? 'Unlocking…' : '🎟️ Use free transfer voucher'}
+            {isPending ? 'Unlocking…' : '🎟️ Use free transfer voucher'}
           </button>
         ) : needsApproval ? (
           <button
-            onClick={() => writeContract({ address: token.address, abi: ERC20_ABI, functionName: 'approve', args: [STREAK_ADDRESS, amount], chainId: ACTIVE_CHAIN.id })}
+            onClick={() =>
+              run(() => approve({ address, signTransaction }, token.address, STREAK_CONTRACT_ID, amount))
+            }
             disabled={busy}
             className="btn btn-sm w-full disabled:opacity-40"
           >
-            {isPending ? 'Confirm…' : confirming ? 'Approving…' : `Approve ${token.symbol}`}
+            {isPending ? 'Approving…' : `Approve ${token.symbol}`}
           </button>
         ) : (
           <button
-            onClick={() => writeContract(payArgs)}
+            onClick={pay}
             disabled={busy}
             className="btn btn-sm w-full disabled:opacity-40"
           >
-            {isPending ? 'Confirm…' : confirming ? 'Paying…' : `Pay ${formatUsd(stepPrice)} (${token.symbol})`}
+            {isPending ? 'Paying…' : `Pay ${formatUsd(stepPrice)} (${token.symbol})`}
           </button>
         )}
-        {error && <p className="mt-2 text-xs text-red-300">{parseErr(error)}</p>}
+        {error !== undefined && <p className="mt-2 text-xs text-red-300">{parseErr(error)}</p>}
       </div>
     </section>
   );

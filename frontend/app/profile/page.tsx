@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { useAccount, useSignMessage } from 'wagmi';
+import { useWallet } from '@/lib/stellar/wallet';
 import {
   fetchProfile,
   requestUsernameChallenge,
@@ -11,8 +11,7 @@ import {
 } from '@/lib/api';
 
 export default function ProfilePage() {
-  const { address, isConnected } = useAccount();
-  const { signMessageAsync } = useSignMessage();
+  const { address, signMessage, canSignMessages } = useWallet();
 
   const [profile, setProfile] = useState<Profile | null>(null);
   const [name, setName] = useState('');
@@ -39,7 +38,7 @@ export default function ProfilePage() {
     try {
       // 1. Get a one-time challenge, 2. sign it in the wallet, 3. submit.
       const { message } = await requestUsernameChallenge({ address, username });
-      const signature = await signMessageAsync({ message });
+      const signature = await signMessage(message);
       const p = await saveUsername({ address, username, signature });
       setProfile((prev) => ({ ...(prev ?? p), ...p }));
       setSaved(true);
@@ -57,13 +56,13 @@ export default function ProfilePage() {
           <h1 className="display text-4xl text-volt">Your Profile</h1>
         </header>
 
-        {!isConnected && (
+        {!address && (
           <div className="rounded-xl border border-line bg-navy2 p-6 text-muted">
             Connect your wallet (top right) to view your profile.
           </div>
         )}
 
-        {isConnected && (
+        {address && (
           <div className="flex flex-col gap-6">
             {/* Username */}
             <section className="rounded-xl border border-line bg-navy2 p-5">
@@ -81,15 +80,16 @@ export default function ProfilePage() {
                 />
                 <button
                   onClick={onSave}
-                  disabled={saving || name.trim().length < 3}
+                  disabled={saving || !canSignMessages || name.trim().length < 3}
                   className="btn btn-sm disabled:opacity-40"
                 >
                   {saving ? 'Saving…' : 'Save'}
                 </button>
               </div>
               <p className="mt-2 text-xs text-muted">
-                3–20 characters: letters, numbers, underscore. You&apos;ll sign a
-                message to prove the wallet is yours (free, no gas).
+                {canSignMessages
+                  ? '3–20 characters: letters, numbers, underscore. You’ll sign a message to prove the wallet is yours (free, no gas).'
+                  : 'Needs a signed message — connect Freighter to set a username.'}
               </p>
               {saved && (
                 <p className="mt-2 text-xs text-volt">✓ Saved.</p>

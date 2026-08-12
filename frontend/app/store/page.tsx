@@ -2,8 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { useAccount, useConnect, useSwitchChain } from 'wagmi';
-import { ACTIVE_CHAIN } from '@/lib/chain';
+import { useWallet } from '@/lib/stellar/wallet';
 import {
   CHIPS,
   fetchBudget,
@@ -22,10 +21,7 @@ const FORMATS: { id: FormatId; label: string; base: number }[] = [
 ];
 
 export default function StorePage() {
-  const { address, isConnected, chainId } = useAccount();
-  const { connect, connectors, isPending: connecting } = useConnect();
-  const { switchChain } = useSwitchChain();
-  const wrongNetwork = isConnected && chainId !== ACTIVE_CHAIN.id;
+  const { address } = useWallet();
 
   const [format, setFormat] = useState<FormatId>('CLASSIC');
   const cfg = FORMATS.find((f) => f.id === format)!;
@@ -75,27 +71,13 @@ export default function StorePage() {
           </p>
         </div>
 
-        {!isConnected && (
+        {!address && (
           <Panel>
-            <p className="mb-4 text-muted">Connect your wallet to visit the shop.</p>
-            <div className="flex flex-col gap-2">
-              {connectors.map((c) => (
-                <button key={c.uid} onClick={() => connect({ connector: c })} disabled={connecting} className="btn">
-                  {connecting ? 'Connecting…' : `Connect ${c.name}`}
-                </button>
-              ))}
-            </div>
+            <p className="mb-4 text-muted">Connect your wallet (top right) to visit the shop.</p>
           </Panel>
         )}
 
-        {wrongNetwork && (
-          <Panel>
-            <p className="mb-4 text-muted">Wrong network — SabiKick runs on {ACTIVE_CHAIN.name}.</p>
-            <button onClick={() => switchChain({ chainId: ACTIVE_CHAIN.id })} className="btn">Switch to {ACTIVE_CHAIN.name}</button>
-          </Panel>
-        )}
-
-        {isConnected && !wrongNetwork && (
+        {address && (
           <>
             {/* Format toggle — Budget Boost applies to both, this just sets the
                 base budget shown in the before → after. */}
@@ -163,7 +145,7 @@ export default function StorePage() {
                 </p>
                 <ul className="mt-3 space-y-1 text-xs text-muted">
                   <li>• Entry fee shown before you join — no surprises.</li>
-                  <li>• Winners settle automatically on Celo.</li>
+                  <li>• Winners settle automatically on Stellar.</li>
                 </ul>
                 <Link href="/tournaments" className="btn btn-sm mt-3 inline-block">Browse tournaments →</Link>
               </section>
@@ -179,7 +161,7 @@ export default function StorePage() {
             </div>
 
             <p className="mt-6 text-center text-xs text-muted">
-              Prices are real USDm; player budgets are virtual euros (fantasy money, like FPL’s “£6.0m”).
+              Prices are real USDC; player budgets are virtual euros (fantasy money, like FPL’s “£6.0m”).
             </p>
           </>
         )}

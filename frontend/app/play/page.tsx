@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { useAccount, useConnect } from 'wagmi';
+import { useWallet } from '@/lib/stellar/wallet';
 import {
   fetchTodayQuiz,
   submitQuiz,
@@ -11,8 +11,7 @@ import {
 } from '@/lib/api';
 
 export default function PlayPage() {
-  const { address, isConnected } = useAccount();
-  const { connect, connectors, isPending: connecting } = useConnect();
+  const { address } = useWallet();
 
   const [quiz, setQuiz] = useState<TodayQuiz | null>(null);
   const [answers, setAnswers] = useState<Record<string, number>>({});
@@ -70,27 +69,15 @@ export default function PlayPage() {
           </Link>
         </header>
 
-        {!isConnected && (
+        {!address && (
           <Panel>
-            <p className="mb-4 text-muted">
-              Connect your wallet to play today’s 5 questions and earn quiz points.
+            <p className="text-muted">
+              Connect your wallet (top right) to play today’s 5 questions and earn quiz points.
             </p>
-            <div className="flex flex-col gap-2">
-              {connectors.map((c) => (
-                <button
-                  key={c.uid}
-                  onClick={() => connect({ connector: c })}
-                  disabled={connecting}
-                  className="btn"
-                >
-                  {connecting ? 'Connecting…' : `Connect ${c.name}`}
-                </button>
-              ))}
-            </div>
           </Panel>
         )}
 
-        {isConnected && (
+        {address && (
           <>
             {error && (
               <p className="mb-4 rounded-md border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">

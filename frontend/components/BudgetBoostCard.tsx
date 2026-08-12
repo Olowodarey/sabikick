@@ -1,14 +1,16 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useWallet } from '@/lib/stellar/wallet';
+import { useContractRead, useTxState } from '@/lib/stellar/hooks';
+import { formatUsd } from '@/lib/stellar/network';
 import {
-  useReadContract,
-  useWaitForTransactionReceipt,
-  useWriteContract,
-} from 'wagmi';
-import { ACTIVE_CHAIN, formatUsd } from '@/lib/chain';
-import { STREAK_ABI, STREAK_ADDRESS } from '@/lib/contract';
-import { ERC20_ABI } from '@/lib/tournament';
+  STREAK_CONTRACT_ID,
+  boostSaleOpen,
+  budgetBoostStepPrice,
+  buyBudgetBoost,
+} from '@/lib/stellar/streakQuiz';
+import { approve } from '@/lib/stellar/token';
 import { fetchBoostStatus, type BoostSaleStatus } from '@/lib/api';
 import { StablecoinPicker, usePayToken } from '@/components/PayToken';
 
@@ -16,8 +18,8 @@ const MAX_BOOST_BPS = 1500; // +15% hard cap (mirrors the contract)
 const eur = (n: number) => `€${n.toFixed(1)}m`;
 
 /** Deterministic Budget Boost purchase — buy a known +5% step for a known $ price,
- *  capped at +15%, paid in any accepted stablecoin (cUSD / USDC). Shared by the
- *  squad builder and the Club Shop so the approve/buy flow lives in one place. */
+ *  capped at +15%, paid in USDC. Shared by the squad builder and the Club Shop so
+ *  the approve/buy flow lives in one place. */
 export function BudgetBoostCard({
   address,
   boostBps,
@@ -29,17 +31,17 @@ export function BudgetBoostCard({
   baseBudget: number;
   onBought: () => void;
 }) {
-  const { data: price } = useReadContract({
-    address: STREAK_ADDRESS,
-    abi: STREAK_ABI,
-    functionName: 'budgetBoostStepPrice',
-  });
-  const stepPrice = (price as bigint | undefined) ?? BigInt(0); // USD, 18-dec
+  const { signTransaction } = useWallet();
+  const { data: price } = useContractRead(
+    () => budgetBoostStepPrice(address),
+    [address],
+    !!address,
+  );
+  const stepPrice = price ?? BigInt(0); // USD, 18-dec
   const { token, setToken, tokens, amount, needsApproval, refetchAllowance } =
-    usePayToken(STREAK_ADDRESS, stepPrice, address);
+    usePayToken(STREAK_CONTRACT_ID, stepPrice, address);
 
-  const { writeContract, data: txHash, isPending, error } = useWriteContract();
-  const { isLoading: confirming, isSuccess } = useWaitForTransactionReceipt({ hash: txHash });
+  const { run, isPending, isSuccess, error } = useTxState();
   useEffect(() => {
     if (isSuccess) {
       refetchAllowance();
@@ -47,18 +49,18 @@ export function BudgetBoostCard({
     }
   }, [isSuccess, refetchAllowance, onBought]);
 
-  // Admin-controlled "drop": on-chain `boostSaleOpen` is the hard gate; if that
-  // read reverts (older contract), fall back to the backend flag. Backend status
-  // still drives the promo note + scheduled window.
+  // Admin-controlled "drop": on-chain `boost_sale_open` is the hard gate; if that
+  // read fails (no contract deployed yet), fall back to the backend flag. Backend
+  // status still drives the promo note + scheduled window.
   const [sale, setSale] = useState<BoostSaleStatus | null>(null);
   useEffect(() => {
     fetchBoostStatus().then(setSale).catch(() => setSale(null));
   }, []);
-  const { data: onChainOpen, isError: onChainErr } = useReadContract({
-    address: STREAK_ADDRESS,
-    abi: STREAK_ABI,
-    functionName: 'boostSaleOpen',
-  });
+  const { data: onChainOpen, error: onChainErr } = useContractRead(
+    () => boostSaleOpen(address),
+    [address],
+    !!address,
+  );
   const onChainResolved = onChainOpen !== undefined && !onChainErr;
   const saleOpen = onChainResolved ? Boolean(onChainOpen) : (sale?.open ?? false);
   const opensLater = sale?.opensAt ? new Date(sale.opensAt) > new Date() : false;
@@ -66,7 +68,7 @@ export function BudgetBoostCard({
   const maxed = boostBps >= MAX_BOOST_BPS;
   const effBudget = (baseBudget * (10000 + boostBps)) / 10000;
   const capPct = Math.min(100, (boostBps / MAX_BOOST_BPS) * 100);
-  const busy = isPending || confirming;
+  const busy = isPending;
 
   return (
     <section className="rounded-xl border border-line bg-navy2 p-4">
@@ -122,24 +124,26 @@ export function BudgetBoostCard({
             </div>
             {needsApproval ? (
               <button
-                onClick={() => writeContract({ address: token.address, abi: ERC20_ABI, functionName: 'approve', args: [STREAK_ADDRESS, amount], chainId: ACTIVE_CHAIN.id })}
+                onClick={() =>
+                  run(() => approve({ address, signTransaction }, token.address, STREAK_CONTRACT_ID, amount))
+                }
                 disabled={busy}
                 className="btn btn-sm w-full disabled:opacity-40"
               >
-                {isPending ? 'Confirm…' : confirming ? 'Approving…' : `Approve ${token.symbol}`}
+                {isPending ? 'Approving…' : `Approve ${token.symbol}`}
               </button>
             ) : (
               <button
-                onClick={() => writeContract({ address: STREAK_ADDRESS, abi: STREAK_ABI, functionName: 'buyBudgetBoost', args: [token.address], chainId: ACTIVE_CHAIN.id })}
+                onClick={() => run(() => buyBudgetBoost({ address, signTransaction }, token.address))}
                 disabled={busy || stepPrice === BigInt(0)}
                 className="btn btn-sm w-full disabled:opacity-40"
               >
-                {isPending ? 'Confirm…' : confirming ? 'Buying…' : `Buy +5% (${formatUsd(stepPrice)} ${token.symbol})`}
+                {isPending ? 'Buying…' : `Buy +5% (${formatUsd(stepPrice)} ${token.symbol})`}
               </button>
             )}
           </>
         )}
-        {error && <p className="mt-2 text-xs text-red-300">{parseBoostErr(error)}</p>}
+        {error !== undefined && <p className="mt-2 text-xs text-red-300">{parseBoostErr(error)}</p>}
       </div>
 
       <p className="mt-3 text-[11px] text-muted">

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { useAccount, useConnect, useSignMessage } from 'wagmi';
+import { useWallet } from '@/lib/stellar/wallet';
 import { useAutoRefresh } from '@/lib/useAutoRefresh';
 import {
   acceptInvite,
@@ -16,10 +16,7 @@ import {
 } from '@/lib/api';
 
 export function LeaguesPanel() {
-  const { address, isConnected } = useAccount();
-  const { connect, connectors, isPending: connecting } = useConnect();
-  const { signMessageAsync } = useSignMessage();
-  const sign = (message: string) => signMessageAsync({ message });
+  const { address, signMessage, canSignMessages } = useWallet();
   const router = useRouter();
 
   const [name, setName] = useState('');
@@ -42,7 +39,7 @@ export function LeaguesPanel() {
     setBusy(true);
     setError(null);
     try {
-      const room = await createRoom(sign, { name: name.trim(), format, ownerAddress: address });
+      const room = await createRoom(signMessage, { name: name.trim(), format, ownerAddress: address });
       router.push(`/rooms/${room.id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -53,7 +50,7 @@ export function LeaguesPanel() {
   async function onAccept(code: string) {
     if (!address) return;
     try {
-      await acceptInvite(sign, code, address);
+      await acceptInvite(signMessage, code, address);
       router.push(`/rooms/${code}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -63,7 +60,7 @@ export function LeaguesPanel() {
   async function onReject(code: string) {
     if (!address) return;
     try {
-      await rejectInvite(sign, code, address);
+      await rejectInvite(signMessage, code, address);
       reload();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -72,20 +69,18 @@ export function LeaguesPanel() {
 
   return (
     <>
-        {!isConnected ? (
-          <div className="rounded-xl border border-line bg-navy2 p-6">
-            <p className="mb-4 text-muted">Connect your wallet to create or join a league.</p>
-            <div className="flex flex-col gap-2">
-              {connectors.map((c) => (
-                <button key={c.uid} onClick={() => connect({ connector: c })} disabled={connecting} className="btn">
-                  {connecting ? 'Connecting…' : `Connect ${c.name}`}
-                </button>
-              ))}
-            </div>
+        {!address ? (
+          <div className="rounded-xl border border-line bg-navy2 p-6 text-muted">
+            Connect your wallet (top-right) to create or join a league.
           </div>
         ) : (
           <>
             {error && <p className="mb-4 text-sm text-red-300">{error}</p>}
+            {!canSignMessages && (
+              <p className="mb-4 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+                Creating and joining leagues needs a signed message — connect Freighter to continue.
+              </p>
+            )}
 
             <section className="mb-5 rounded-xl border border-line bg-navy2 p-5">
               <h2 className="mb-3 font-semibold">Create a league</h2>
@@ -95,7 +90,7 @@ export function LeaguesPanel() {
                   <option value="FIVE_ASIDE">5-Aside</option>
                   <option value="CLASSIC">Classic</option>
                 </select>
-                <button onClick={onCreate} disabled={busy || name.trim().length < 2} className="btn disabled:opacity-40">
+                <button onClick={onCreate} disabled={busy || !canSignMessages || name.trim().length < 2} className="btn disabled:opacity-40">
                   {busy ? 'Creating…' : 'Create league'}
                 </button>
               </div>
@@ -112,8 +107,8 @@ export function LeaguesPanel() {
                         <p className="text-xs text-muted">{inv.format === 'FIVE_ASIDE' ? '5-Aside' : 'Classic'} · invited by {inv.invitedBy.slice(0, 6)}…{inv.invitedBy.slice(-4)}</p>
                       </div>
                       <div className="flex gap-2">
-                        <button onClick={() => onAccept(inv.code)} className="btn btn-sm">Accept</button>
-                        <button onClick={() => onReject(inv.code)} className="rounded-md border border-line px-3 py-1.5 text-xs text-muted hover:border-red-400/50 hover:text-red-300">Reject</button>
+                        <button onClick={() => onAccept(inv.code)} disabled={!canSignMessages} className="btn btn-sm disabled:opacity-40">Accept</button>
+                        <button onClick={() => onReject(inv.code)} disabled={!canSignMessages} className="rounded-md border border-line px-3 py-1.5 text-xs text-muted hover:border-red-400/50 hover:text-red-300 disabled:opacity-40">Reject</button>
                       </div>
                     </div>
                   ))}

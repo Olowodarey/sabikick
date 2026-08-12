@@ -59,6 +59,16 @@ export function formatUsd(usdPrice: bigint): string {
   return `$${(Number(usdPrice) / 1e18).toFixed(2)}`;
 }
 
+/** Parse a decimal USD string (e.g. "1.5") into the 18-dec fixed-point bigint
+ *  the contracts price everything in. Throws on invalid input. */
+export function parseUsd(input: string): bigint {
+  const s = input.trim();
+  if (!/^\d*\.?\d*$/.test(s) || s === '' || s === '.') throw new Error('Invalid amount');
+  const [whole, frac = ''] = s.split('.');
+  const fracPadded = (frac + '0'.repeat(18)).slice(0, 18);
+  return BigInt(whole || '0') * BigInt(10) ** BigInt(18) + BigInt(fracPadded || '0');
+}
+
 /** Short `G…XXXX` display form of a Stellar address. Addresses are
  *  case-sensitive base32 — never lowercase them. */
 export function shortAddress(address: string): string {

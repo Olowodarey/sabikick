@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { useAccount } from 'wagmi';
+import { useWallet } from '@/lib/stellar/wallet';
 import { useAutoRefresh } from '@/lib/useAutoRefresh';
 import {
   fetchFantasyLeaderboard,
@@ -18,8 +18,8 @@ const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const medal = (rank: number) => (rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : null);
 
 export default function LeaderboardPage() {
-  const { address } = useAccount();
-  const me = address?.toLowerCase();
+  const { address } = useWallet();
+  const me = address ?? undefined;
   const [tab, setTab] = useState<Tab>('fantasy');
 
   return (
@@ -102,7 +102,7 @@ function FantasyBoardView({ me }: { me?: string }) {
       {board?.window && (
         <div className="mb-4 rounded-lg border border-volt/40 bg-volt/10 p-3 text-xs text-muted">
           🏆 Top <b className="text-ice">{board.prizePlaces}</b> finishers share the{' '}
-          <b className="text-ice">cUSD prize pool</b>. Ranked by fantasy points only —
+          <b className="text-ice">USDC prize pool</b>. Ranked by fantasy points only —
           quiz &amp; streak earn your tools, not your rank.
         </div>
       )}
@@ -130,7 +130,7 @@ function FantasyBoardView({ me }: { me?: string }) {
             </thead>
             <tbody>
               {board.rows.map((r) => {
-                const isMe = me && r.address.toLowerCase() === me;
+                const isMe = me && r.address === me;
                 return (
                   <tr key={r.address} className={`border-t border-line ${isMe ? 'bg-volt/10' : r.inPrizes ? 'bg-volt/5' : 'bg-navy'}`}>
                     <td className="px-4 py-3 font-medium text-muted">
@@ -183,7 +183,7 @@ function QuizBoardView({ me }: { me?: string }) {
         </thead>
         <tbody>
           {rows.map((r) => {
-            const isMe = me && r.address.toLowerCase() === me;
+            const isMe = me && r.address === me;
             return (
               <tr key={r.address} className={`border-t border-line ${isMe ? 'bg-volt/10' : 'bg-navy'}`}>
                 <td className="px-4 py-3 font-medium text-muted">{r.rank}</td>

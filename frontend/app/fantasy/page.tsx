@@ -2,13 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  useAccount,
-  useConnect,
-  useSignMessage,
-  useSwitchChain,
-} from 'wagmi';
-import { ACTIVE_CHAIN } from '@/lib/chain';
+import { useWallet } from '@/lib/stellar/wallet';
 import {
   CHIPS,
   buildSquad,
@@ -28,7 +22,7 @@ import { ManageMode } from './ManageMode';
 const POSITIONS: Position[] = ['GK', 'DEF', 'MID', 'FWD'];
 
 type FormatId = 'FIVE_ASIDE' | 'CLASSIC';
-type Signer = (message: string) => Promise<`0x${string}`>;
+type Signer = (message: string) => Promise<string>;
 
 /** Client mirror of the backend `formats.ts` config so squad validation matches
  *  the server exactly (budgets are virtual fantasy money, NOT dollars). */
@@ -73,15 +67,8 @@ const selectablePositions = (cfg: FormatCfg): Position[] =>
 const eur = (n: number) => `€${n.toFixed(1)}m`;
 
 export default function FantasyPage() {
-  const { address, isConnected, chainId } = useAccount();
-  const { connect, connectors, isPending: connecting } = useConnect();
-  const { switchChain } = useSwitchChain();
-  const { signMessageAsync } = useSignMessage();
-  const wrongNetwork = isConnected && chainId !== ACTIVE_CHAIN.id;
-  const sign: Signer = useCallback(
-    (message: string) => signMessageAsync({ message }),
-    [signMessageAsync],
-  );
+  const { address, signMessage, canSignMessages } = useWallet();
+  const sign: Signer = signMessage;
 
   const [format, setFormat] = useState<FormatId>('FIVE_ASIDE');
   const cfg = FORMATS[format];
@@ -154,29 +141,23 @@ export default function FantasyPage() {
           ))}
         </div>
 
-        {!isConnected && (
+        {!address && (
           <Panel>
-            <p className="mb-4 text-muted">Connect your wallet to build and manage a squad.</p>
-            <div className="flex flex-col gap-2">
-              {connectors.map((c) => (
-                <button key={c.uid} onClick={() => connect({ connector: c })} disabled={connecting} className="btn">
-                  {connecting ? 'Connecting…' : `Connect ${c.name}`}
-                </button>
-              ))}
-            </div>
+            <p className="text-muted">Connect your wallet (top right) to build and manage a squad.</p>
           </Panel>
         )}
 
-        {wrongNetwork && (
+        {address && !canSignMessages && (
           <Panel>
-            <p className="mb-4 text-muted">Wrong network — SabiKick runs on {ACTIVE_CHAIN.name}.</p>
-            <button onClick={() => switchChain({ chainId: ACTIVE_CHAIN.id })} className="btn">Switch to {ACTIVE_CHAIN.name}</button>
+            <p className="text-muted">
+              Building and managing a squad needs a signed message — connect Freighter to continue.
+            </p>
           </Panel>
         )}
 
         {error && <Note tone="err">{error}</Note>}
 
-        {isConnected && !wrongNetwork && (
+        {address && canSignMessages && (
           <>
             {(!players || loadingSquad) && <Panel>Loading your squad…</Panel>}
 

@@ -2,17 +2,17 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { useWallet } from '@/lib/stellar/wallet';
+import { useContractRead, useTxState } from '@/lib/stellar/hooks';
 import {
-  useAccount,
-  useConnect,
-  useReadContract,
-  useSwitchChain,
-  useWaitForTransactionReceipt,
-  useWriteContract,
-} from 'wagmi';
-import { ACTIVE_CHAIN } from '@/lib/chain';
+  claimStreakTripleCaptain,
+  currentDay,
+  getUserState,
+  submitDailyQuiz,
+  tripleCaptainCredits,
+  tripleCaptainFreeClaimed,
+} from '@/lib/stellar/streakQuiz';
 import { fetchCheckInVoucher, fetchQuizStreaks, type QuizStreaks } from '@/lib/api';
-import { STREAK_ABI, STREAK_ADDRESS } from '@/lib/contract';
 import { BoostRewardCard } from '@/components/BoostRewardCard';
 
 /** What each streak milestone unlocks (mirrors the on-chain grants). Budget
@@ -25,31 +25,28 @@ const MILESTONES: { day: number; rewards: string[]; claim?: 'TRIPLE_CAPTAIN' }[]
 ];
 
 export default function StreakPage() {
-  const { address, isConnected, chainId } = useAccount();
-  const { connect, connectors, isPending: connecting } = useConnect();
-  const { switchChain } = useSwitchChain();
-  const wrongNetwork = isConnected && chainId !== ACTIVE_CHAIN.id;
+  const { address, signTransaction } = useWallet();
 
-  const read = { address: STREAK_ADDRESS, abi: STREAK_ABI } as const;
-  const { data: user, refetch: refetchUser } = useReadContract({
-    ...read,
-    functionName: 'users',
-    args: address ? [address] : undefined,
-    query: { enabled: !!address },
-  });
-  const { data: chainDay } = useReadContract({ ...read, functionName: 'currentDay' });
-  const { data: credits, refetch: refetchCredits } = useReadContract({
-    ...read,
-    functionName: 'tripleCaptainCredits',
-    args: address ? [address] : undefined,
-    query: { enabled: !!address },
-  });
-  const { data: freeClaimed, refetch: refetchClaimed } = useReadContract({
-    ...read,
-    functionName: 'tripleCaptainFreeClaimed',
-    args: address ? [address] : undefined,
-    query: { enabled: !!address },
-  });
+  const { data: user, refetch: refetchUser } = useContractRead(
+    () => getUserState(address!),
+    [address],
+    !!address,
+  );
+  const { data: chainDay } = useContractRead(
+    () => currentDay(address!),
+    [address],
+    !!address,
+  );
+  const { data: credits, refetch: refetchCredits } = useContractRead(
+    () => tripleCaptainCredits(address!),
+    [address],
+    !!address,
+  );
+  const { data: freeClaimed, refetch: refetchClaimed } = useContractRead(
+    () => tripleCaptainFreeClaimed(address!),
+    [address],
+    !!address,
+  );
 
   const [sharp, setSharp] = useState<QuizStreaks | null>(null);
   useEffect(() => {
@@ -57,8 +54,7 @@ export default function StreakPage() {
     fetchQuizStreaks(address).then(setSharp).catch(() => setSharp(null));
   }, [address]);
 
-  const { writeContract, data: txHash, isPending, error: writeError, reset } = useWriteContract();
-  const { isLoading: confirming, isSuccess } = useWaitForTransactionReceipt({ hash: txHash });
+  const { run, isPending, isSuccess, error: writeError } = useTxState();
   const [voucherErr, setVoucherErr] = useState<string | null>(null);
   const [gettingVoucher, setGettingVoucher] = useState(false);
 
@@ -70,15 +66,15 @@ export default function StreakPage() {
     }
   }, [isSuccess, refetchUser, refetchCredits, refetchClaimed]);
 
-  const streak = user ? Number(user[0]) : 0;
-  const lastDay = user ? user[1] : undefined; // bigint
-  const longest = user ? Number(user[2]) : 0;
-  const vouchers = user ? Number(user[3]) : 0;
-  const shields = user ? Number(user[4]) : 0;
+  const streak = user ? Number(user.currentStreak) : 0;
+  const lastDay = user?.lastCheckInDay;
+  const longest = user ? Number(user.longestStreak) : 0;
+  const vouchers = user ? Number(user.vouchers) : 0;
+  const shields = user ? Number(user.shields) : 0;
   const markedToday = lastDay !== undefined && chainDay !== undefined && lastDay === chainDay;
   const held = credits !== undefined ? Number(credits) : 0;
   const canClaimTc = longest >= 30 && !freeClaimed && held < 2;
-  const busy = isPending || confirming || gettingVoucher;
+  const busy = isPending || gettingVoucher;
 
   const nextMilestone = MILESTONES.find((m) => m.day > streak) ?? null;
   const prevDay = [...MILESTONES].reverse().find((m) => m.day <= streak)?.day ?? 0;
@@ -88,22 +84,23 @@ export default function StreakPage() {
   const markToday = useCallback(async () => {
     if (!address) return;
     setVoucherErr(null);
-    reset();
     setGettingVoucher(true);
     try {
       const v = await fetchCheckInVoucher(address);
       setGettingVoucher(false);
-      writeContract({
-        ...read,
-        functionName: 'submitDailyQuiz',
-        args: [BigInt(v.day), BigInt(v.deadline), v.signature],
-        chainId: ACTIVE_CHAIN.id,
-      });
+      await run(() =>
+        submitDailyQuiz(
+          { address, signTransaction },
+          v.day,
+          v.deadline,
+          Uint8Array.from(Buffer.from(v.signature, 'base64')),
+        ),
+      );
     } catch (e) {
       setGettingVoucher(false);
       setVoucherErr(e instanceof Error ? e.message : String(e));
     }
-  }, [address, reset, writeContract]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [address, signTransaction, run]);
 
   return (
     <main className="min-h-screen bg-navy text-ice px-5 py-10 md:py-14">
@@ -116,27 +113,13 @@ export default function StreakPage() {
           <Link href="/profile" className="text-sm text-volt underline-offset-4 hover:underline">Profile →</Link>
         </header>
 
-        {!isConnected && (
+        {!address && (
           <Panel>
-            <p className="mb-4 text-muted">Connect your wallet to see your streak and rewards.</p>
-            <div className="flex flex-col gap-2">
-              {connectors.map((c) => (
-                <button key={c.uid} onClick={() => connect({ connector: c })} disabled={connecting} className="btn">
-                  {connecting ? 'Connecting…' : `Connect ${c.name}`}
-                </button>
-              ))}
-            </div>
+            <p className="mb-4 text-muted">Connect your wallet (top right) to see your streak and rewards.</p>
           </Panel>
         )}
 
-        {wrongNetwork && (
-          <Panel>
-            <p className="mb-4 text-muted">Wrong network — SabiKick runs on {ACTIVE_CHAIN.name}.</p>
-            <button onClick={() => switchChain({ chainId: ACTIVE_CHAIN.id })} className="btn">Switch to {ACTIVE_CHAIN.name}</button>
-          </Panel>
-        )}
-
-        {isConnected && !wrongNetwork && (
+        {address && (
           <>
             {/* Hero — current streak + mark today */}
             <section className="mb-5 rounded-2xl border border-volt/40 bg-volt/10 p-6 text-center">
@@ -150,7 +133,7 @@ export default function StreakPage() {
                 </p>
               ) : (
                 <button onClick={markToday} disabled={busy} className="btn mt-4 disabled:opacity-40">
-                  {gettingVoucher ? 'Preparing…' : isPending ? 'Confirm in wallet…' : confirming ? 'Marking…' : '🔥 Mark today’s streak'}
+                  {gettingVoucher ? 'Preparing…' : isPending ? 'Marking…' : '🔥 Mark today’s streak'}
                 </button>
               )}
               {nextMilestone && (
@@ -165,7 +148,7 @@ export default function StreakPage() {
                 </div>
               )}
               {voucherErr && <p className="mt-2 text-xs text-red-300">{voucherErr}</p>}
-              {writeError && <p className="mt-2 text-xs text-red-300">{parseErr(writeError)}</p>}
+              {writeError !== undefined && <p className="mt-2 text-xs text-red-300">{parseErr(writeError)}</p>}
             </section>
 
             {/* Free boost rewards earned from streak milestones / admin drops. */}
@@ -196,7 +179,7 @@ export default function StreakPage() {
                             <span className="text-xs text-muted">🃏 Free Triple Captain claimed this season.</span>
                           ) : canClaimTc ? (
                             <button
-                              onClick={() => writeContract({ ...read, functionName: 'claimStreakTripleCaptain', args: [], chainId: ACTIVE_CHAIN.id })}
+                              onClick={() => run(() => claimStreakTripleCaptain({ address, signTransaction }))}
                               disabled={busy}
                               className="btn btn-sm disabled:opacity-40"
                             >

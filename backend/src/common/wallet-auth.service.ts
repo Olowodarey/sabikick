@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { verifyMessage, type Hex } from 'viem';
+import { Keypair } from '@stellar/stellar-sdk';
 
 /** How long an issued nonce stays valid. */
 const NONCE_TTL_MS = 5 * 60_000;
@@ -8,9 +8,14 @@ const NONCE_TTL_MS = 5 * 60_000;
 /**
  * Reusable wallet challenge/response auth. A caller requests a nonce for a
  * (address, purpose, payloadHash); the wallet signs the returned message; the
- * server verifies the signature recovers to the address over that exact message
- * and consumes the one-time nonce. `payloadHash` binds the signature to the
- * specific action (e.g. a squad), so it can't be replayed for different data.
+ * server verifies the ed25519 signature against the address's public key over
+ * that exact message and consumes the one-time nonce. `payloadHash` binds the
+ * signature to the specific action (e.g. a squad), so it can't be replayed for
+ * different data.
+ *
+ * Only classic keypair (`G…`) addresses can sign arbitrary messages this way —
+ * passkey/smart-wallet (`C…`) sessions aren't supported here, matching the
+ * frontend's `canSignMessages` gate (Freighter-only for now).
  *
  * (The profile/username flow predates this and keeps its own copy; new features
  * should use this shared service, and profile can be migrated onto it later.)
@@ -20,7 +25,7 @@ export class WalletAuthService {
   private readonly nonces = new Map<string, { nonce: string; expires: number }>();
 
   private key(address: string, purpose: string): string {
-    return `${address.toLowerCase()}:${purpose}`;
+    return `${address}:${purpose}`;
   }
 
   /** Issue a one-time nonce + the exact message to sign. */
@@ -46,7 +51,7 @@ export class WalletAuthService {
     return [
       `SabiKick: ${purpose}`,
       '',
-      `Wallet: ${address.toLowerCase()}`,
+      `Wallet: ${address}`,
       `Data: ${payloadHash}`,
       `Nonce: ${nonce}`,
     ].join('\n');
@@ -70,11 +75,8 @@ export class WalletAuthService {
     const message = this.buildMessage(address, purpose, payloadHash, challenge.nonce);
     let ok = false;
     try {
-      ok = await verifyMessage({
-        address: address.toLowerCase() as Hex,
-        message,
-        signature: signature as Hex,
-      });
+      const keypair = Keypair.fromPublicKey(address);
+      ok = keypair.verify(Buffer.from(message, 'utf8'), Buffer.from(signature, 'base64'));
     } catch {
       ok = false;
     }

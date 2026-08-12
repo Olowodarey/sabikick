@@ -17,7 +17,7 @@ import { EmergencyTransferCard } from '@/components/EmergencyTransferCard';
 const POSITIONS: Position[] = ['GK', 'DEF', 'MID', 'FWD'];
 const eur = (n: number) => `€${n.toFixed(1)}m`;
 
-type Signer = (message: string) => Promise<`0x${string}`>;
+type Signer = (message: string) => Promise<string>;
 
 /** One pending transfer: a sold player and (once chosen) their replacement. */
 interface Pair {

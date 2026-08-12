@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { useAccount, useConnect, useSignMessage } from 'wagmi';
+import { useWallet } from '@/lib/stellar/wallet';
 import {
   acceptInvite,
   fetchRoom,
@@ -19,10 +19,7 @@ import { shareToWhatsApp, shortAddr } from '@/lib/share';
 export default function RoomPage() {
   const params = useParams<{ code: string }>();
   const code = (params.code ?? '').toUpperCase();
-  const { address, isConnected } = useAccount();
-  const { connect, connectors, isPending: connecting } = useConnect();
-  const { signMessageAsync } = useSignMessage();
-  const sign = (message: string) => signMessageAsync({ message });
+  const { address, signMessage, canSignMessages } = useWallet();
 
   const [room, setRoom] = useState<Room | null>(null);
   const [board, setBoard] = useState<RoomLeaderRow[]>([]);
@@ -47,24 +44,24 @@ export default function RoomPage() {
   }, [code, address]);
   useEffect(load, [load]);
 
-  const me = address ? board.find((r) => r.address === address.toLowerCase()) : undefined;
+  const me = address ? board.find((r) => r.address === address) : undefined;
   const roomUrl = typeof window !== 'undefined' ? `${window.location.origin}/rooms/${code}` : '';
 
   async function onAccept() {
     if (!address) return;
-    try { await acceptInvite(sign, code, address); load(); } catch (e) { setNotice(errMsg(e)); }
+    try { await acceptInvite(signMessage, code, address); load(); } catch (e) { setNotice(errMsg(e)); }
   }
   async function onReject() {
     if (!address) return;
-    try { await rejectInvite(sign, code, address); setStatus('private'); } catch (e) { setNotice(errMsg(e)); }
+    try { await rejectInvite(signMessage, code, address); setStatus('private'); } catch (e) { setNotice(errMsg(e)); }
   }
   async function onInvite() {
-    if (!address || !/^0x[0-9a-fA-F]{40}$/.test(inviteAddr.trim())) {
-      setNotice('Enter a valid wallet address (0x…).');
+    if (!address || !/^[GC][A-Z2-7]{55}$/.test(inviteAddr.trim())) {
+      setNotice('Enter a valid wallet address (G…).');
       return;
     }
     try {
-      await inviteToRoom(sign, code, address, inviteAddr.trim());
+      await inviteToRoom(signMessage, code, address, inviteAddr.trim());
       setInviteAddr('');
       setNotice('Invite sent.');
       fetchRoomInvites(code, address).then(setPending).catch(() => {});
@@ -83,20 +80,13 @@ export default function RoomPage() {
         <Link href="/rooms" className="text-sm text-volt underline-offset-4 hover:underline">← All leagues</Link>
         {notice && <p className="mt-3 text-sm text-volt">{notice}</p>}
 
-        {!isConnected && (
-          <div className="mt-4 rounded-xl border border-line bg-navy2 p-6">
-            <p className="mb-3 text-muted">Connect your wallet to view this private league.</p>
-            <div className="flex flex-col gap-2">
-              {connectors.map((c) => (
-                <button key={c.uid} onClick={() => connect({ connector: c })} disabled={connecting} className="btn btn-sm">
-                  {connecting ? 'Connecting…' : `Connect ${c.name}`}
-                </button>
-              ))}
-            </div>
+        {!address && (
+          <div className="mt-4 rounded-xl border border-line bg-navy2 p-6 text-muted">
+            Connect your wallet (top right) to view this private league.
           </div>
         )}
 
-        {isConnected && status === 'private' && (
+        {address && status === 'private' && (
           <div className="mt-6 rounded-xl border border-line bg-navy2 p-6 text-center">
             <p className="text-4xl">🔒</p>
             <p className="mt-2 font-medium">This is a private league.</p>
@@ -104,7 +94,7 @@ export default function RoomPage() {
           </div>
         )}
 
-        {isConnected && status === 'ok' && room && (
+        {address && status === 'ok' && room && (
           <>
             <header className="mb-5 mt-3">
               <h1 className="display text-4xl text-volt">{room.name}</h1>
@@ -118,9 +108,12 @@ export default function RoomPage() {
               <div className="mb-5 rounded-xl border border-volt/40 bg-volt/5 p-5">
                 <p className="mb-3 text-sm">You&apos;ve been invited to <b>{room.name}</b>{room.invitedBy ? ` by ${shortAddr(room.invitedBy)}` : ''}.</p>
                 <div className="flex gap-2">
-                  <button onClick={onAccept} className="btn btn-sm">Accept</button>
-                  <button onClick={onReject} className="rounded-md border border-line px-3 py-1.5 text-xs text-muted hover:border-red-400/50 hover:text-red-300">Reject</button>
+                  <button onClick={onAccept} disabled={!canSignMessages} className="btn btn-sm disabled:opacity-40">Accept</button>
+                  <button onClick={onReject} disabled={!canSignMessages} className="rounded-md border border-line px-3 py-1.5 text-xs text-muted hover:border-red-400/50 hover:text-red-300 disabled:opacity-40">Reject</button>
                 </div>
+                {!canSignMessages && (
+                  <p className="mt-2 text-xs text-amber-200">Needs a signed message — connect Freighter to accept or reject.</p>
+                )}
               </div>
             )}
 
@@ -133,8 +126,8 @@ export default function RoomPage() {
                     <h2 className="mb-2 font-semibold">Invite a friend</h2>
                     <p className="mb-3 text-xs text-muted">Add their wallet address — they&apos;ll get an invite to accept or reject.</p>
                     <div className="flex gap-2">
-                      <input value={inviteAddr} onChange={(e) => setInviteAddr(e.target.value)} placeholder="0x… wallet address" className="flex-1 rounded-md border border-line bg-navy px-3 py-2 text-sm outline-none focus:border-volt" />
-                      <button onClick={onInvite} className="btn btn-sm">Invite</button>
+                      <input value={inviteAddr} onChange={(e) => setInviteAddr(e.target.value)} placeholder="G… wallet address" className="flex-1 rounded-md border border-line bg-navy px-3 py-2 text-sm outline-none focus:border-volt" />
+                      <button onClick={onInvite} disabled={!canSignMessages} className="btn btn-sm disabled:opacity-40">Invite</button>
                     </div>
                     {pending.length > 0 && (
                       <p className="mt-3 text-xs text-muted">Pending: {pending.map((p) => shortAddr(p.address)).join(', ')}</p>
@@ -152,7 +145,7 @@ export default function RoomPage() {
                   ) : (
                     <div className="overflow-hidden rounded-xl border border-line">
                       {board.map((r) => {
-                        const mine = address && r.address === address.toLowerCase();
+                        const mine = address && r.address === address;
                         return (
                           <div key={r.address} className={`flex items-center gap-3 border-b border-line px-4 py-3 last:border-0 ${mine ? 'bg-volt/10' : 'bg-navy2'}`}>
                             <span className={`w-6 text-center font-semibold ${r.rank === 1 ? 'text-volt' : 'text-muted'}`}>{r.rank}</span>

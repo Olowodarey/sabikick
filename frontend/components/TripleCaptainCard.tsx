@@ -1,14 +1,19 @@
 'use client';
 
 import { useEffect } from 'react';
+import { useWallet } from '@/lib/stellar/wallet';
+import { useContractRead, useTxState } from '@/lib/stellar/hooks';
+import { formatUsd } from '@/lib/stellar/network';
 import {
-  useReadContract,
-  useWaitForTransactionReceipt,
-  useWriteContract,
-} from 'wagmi';
-import { ACTIVE_CHAIN, formatUsd } from '@/lib/chain';
-import { STREAK_ABI, STREAK_ADDRESS } from '@/lib/contract';
-import { ERC20_ABI } from '@/lib/tournament';
+  STREAK_CONTRACT_ID,
+  buyTripleCaptain,
+  claimStreakTripleCaptain,
+  getUserState,
+  tripleCaptainCredits,
+  tripleCaptainFreeClaimed,
+  tripleCaptainPrice,
+} from '@/lib/stellar/streakQuiz';
+import { approve } from '@/lib/stellar/token';
 import { StablecoinPicker, usePayToken } from '@/components/PayToken';
 
 const MAX_TC = 2;
@@ -23,31 +28,34 @@ export function TripleCaptainCard({
   address: string;
   onChanged?: () => void;
 }) {
-  const read = { address: STREAK_ADDRESS, abi: STREAK_ABI } as const;
+  const { signTransaction } = useWallet();
 
-  const { data: credits, refetch: refetchCredits } = useReadContract({
-    ...read,
-    functionName: 'tripleCaptainCredits',
-    args: [address as `0x${string}`],
-  });
-  const { data: freeClaimed, refetch: refetchClaimed } = useReadContract({
-    ...read,
-    functionName: 'tripleCaptainFreeClaimed',
-    args: [address as `0x${string}`],
-  });
-  const { data: price } = useReadContract({ ...read, functionName: 'tripleCaptainPrice' });
-  const { data: user } = useReadContract({
-    ...read,
-    functionName: 'users',
-    args: [address as `0x${string}`],
-  });
+  const { data: credits, refetch: refetchCredits } = useContractRead(
+    () => tripleCaptainCredits(address),
+    [address],
+    !!address,
+  );
+  const { data: freeClaimed, refetch: refetchClaimed } = useContractRead(
+    () => tripleCaptainFreeClaimed(address),
+    [address],
+    !!address,
+  );
+  const { data: price } = useContractRead(
+    () => tripleCaptainPrice(address),
+    [address],
+    !!address,
+  );
+  const { data: user } = useContractRead(
+    () => getUserState(address),
+    [address],
+    !!address,
+  );
 
-  const stepPrice = (price as bigint | undefined) ?? BigInt(0); // USD, 18-dec
+  const stepPrice = price ?? BigInt(0); // USD, 18-dec
   const { token, setToken, tokens, amount, needsApproval, refetchAllowance } =
-    usePayToken(STREAK_ADDRESS, stepPrice, address);
+    usePayToken(STREAK_CONTRACT_ID, stepPrice, address);
 
-  const { writeContract, data: txHash, isPending, error } = useWriteContract();
-  const { isLoading: confirming, isSuccess } = useWaitForTransactionReceipt({ hash: txHash });
+  const { run, isPending, isSuccess, error } = useTxState();
   useEffect(() => {
     if (isSuccess) {
       refetchCredits();
@@ -58,11 +66,11 @@ export function TripleCaptainCard({
   }, [isSuccess, refetchCredits, refetchClaimed, refetchAllowance, onChanged]);
 
   const held = credits !== undefined ? Number(credits) : 0;
-  const longest = user ? Number((user as readonly bigint[])[2]) : 0;
+  const longest = user ? Number(user.longestStreak) : 0;
   const claimed = !!freeClaimed;
   const atCap = held >= MAX_TC;
   const canClaimFree = !claimed && !atCap && longest >= STREAK_FOR_FREE;
-  const busy = isPending || confirming;
+  const busy = isPending;
 
   return (
     <section className="rounded-xl border border-line bg-navy2 p-4">
@@ -87,7 +95,7 @@ export function TripleCaptainCard({
           </div>
           {!claimed && (
             <button
-              onClick={() => writeContract({ ...read, functionName: 'claimStreakTripleCaptain', args: [], chainId: ACTIVE_CHAIN.id })}
+              onClick={() => run(() => claimStreakTripleCaptain({ address, signTransaction }))}
               disabled={busy || atCap || !canClaimFree}
               className="btn btn-sm mt-2 w-full disabled:opacity-40"
               title={atCap ? 'Already holding 2' : longest < STREAK_FOR_FREE ? 'Reach a 30-day streak first' : 'Claim your free Triple Captain'}
@@ -107,7 +115,9 @@ export function TripleCaptainCard({
             <p className="mt-2 text-xs text-volt">✓ At the {MAX_TC}/season cap.</p>
           ) : needsApproval ? (
             <button
-              onClick={() => writeContract({ address: token.address, abi: ERC20_ABI, functionName: 'approve', args: [STREAK_ADDRESS, amount], chainId: ACTIVE_CHAIN.id })}
+              onClick={() =>
+                run(() => approve({ address, signTransaction }, token.address, STREAK_CONTRACT_ID, amount))
+              }
               disabled={busy}
               className="btn btn-sm mt-2 w-full disabled:opacity-40"
             >
@@ -115,7 +125,7 @@ export function TripleCaptainCard({
             </button>
           ) : (
             <button
-              onClick={() => writeContract({ ...read, functionName: 'buyTripleCaptain', args: [token.address], chainId: ACTIVE_CHAIN.id })}
+              onClick={() => run(() => buyTripleCaptain({ address, signTransaction }, token.address))}
               disabled={busy}
               className="btn btn-sm mt-2 w-full disabled:opacity-40"
             >
@@ -125,7 +135,7 @@ export function TripleCaptainCard({
         </div>
       </div>
 
-      {error && <p className="mt-2 text-xs text-red-300">{parseTcErr(error)}</p>}
+      {error !== undefined && <p className="mt-2 text-xs text-red-300">{parseTcErr(error)}</p>}
       <p className="mt-3 text-[11px] text-muted">
         Capped at {MAX_TC} per season — earned free or bought, nobody holds more.
       </p>

@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useAccount, useSignMessage } from 'wagmi';
+import { useCallback, useEffect, useState } from 'react';
+import { useWallet } from '@/lib/stellar/wallet';
+import { shortAddress } from '@/lib/stellar/network';
 import { useAutoRefresh } from '@/lib/useAutoRefresh';
 import {
   acceptRival,
@@ -29,18 +30,14 @@ const CHIP_LABEL: Record<string, string> = {
   BENCH_BOOST: 'Bench Boost',
 };
 
-const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
-const isAddress = (a: string) => /^0x[0-9a-fA-F]{40}$/.test(a.trim());
+const short = shortAddress;
+// Stellar classic (G…) and contract/smart-wallet (C…) addresses: 56-char base32.
+const isAddress = (a: string) => /^[GC][A-Z2-7]{55}$/.test(a.trim());
 const nameOrAddr = (name: string | null, addr: string) => name ?? short(addr);
 
 export function RivalsPanel() {
-  const { address, isConnected } = useAccount();
-  const { signMessageAsync } = useSignMessage();
-  const me = address?.toLowerCase() ?? '';
-  const sign = useCallback(
-    (message: string) => signMessageAsync({ message }),
-    [signMessageAsync],
-  );
+  const { address, signMessage, canSignMessages } = useWallet();
+  const me = address ?? '';
 
   const [format, setFormat] = useState<FormatId>('FIVE_ASIDE');
   const [opponent, setOpponent] = useState('');
@@ -100,7 +97,7 @@ export function RivalsPanel() {
     setError(null);
     setActionMsg(null);
     try {
-      await createRivalChallenge(sign, {
+      await createRivalChallenge(signMessage, {
         challenger: address,
         opponent: opponent.trim(),
         gameweek: GAMEWEEK,
@@ -117,14 +114,14 @@ export function RivalsPanel() {
 
   async function act(
     id: string,
-    fn: (s: typeof sign, id: string, addr: string) => Promise<unknown>,
+    fn: (s: typeof signMessage, id: string, addr: string) => Promise<unknown>,
   ) {
     if (!address) return;
     setBusyId(id);
     setError(null);
     setActionMsg(null);
     try {
-      await fn(sign, id, address);
+      await fn(signMessage, id, address);
       loadRivals();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -140,7 +137,7 @@ export function RivalsPanel() {
     setError(null);
     setActionMsg(null);
     try {
-      await createRivalChallenge(sign, {
+      await createRivalChallenge(signMessage, {
         challenger: address,
         opponent: rivalAddr,
         gameweek: row.gameweek + 1, // rematch is next gameweek — avoids clashing with this one
@@ -163,16 +160,21 @@ export function RivalsPanel() {
 
   return (
     <>
-        {!isConnected && (
+        {!address && (
           <div className="rounded-xl border border-line bg-navy2 p-6 text-muted">
             Connect your wallet (top-right) to challenge a rival.
           </div>
         )}
 
-        {isConnected && (
+        {address && (
           <>
             {error && <p className="mb-4 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</p>}
             {actionMsg && <p className="mb-4 rounded-md border border-volt/40 bg-volt/10 px-3 py-2 text-sm text-volt">{actionMsg}</p>}
+            {!canSignMessages && (
+              <p className="mb-4 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+                Challenging rivals needs a signed message — connect Freighter to continue.
+              </p>
+            )}
 
             {/* ---- My battles ---- */}
             <section className="mb-8">
@@ -190,10 +192,10 @@ export function RivalsPanel() {
                   <div className="flex flex-col gap-2">
                     {incoming.map((r) => (
                       <ChallengeRow key={r.id} row={r} me={me}>
-                        <button disabled={busyId === r.id} onClick={() => act(r.id, acceptRival)} className="btn btn-sm disabled:opacity-40">
+                        <button disabled={busyId === r.id || !canSignMessages} onClick={() => act(r.id, acceptRival)} className="btn btn-sm disabled:opacity-40">
                           {busyId === r.id ? '…' : 'Accept'}
                         </button>
-                        <button disabled={busyId === r.id} onClick={() => act(r.id, declineRival)} className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-muted hover:text-ice disabled:opacity-40">
+                        <button disabled={busyId === r.id || !canSignMessages} onClick={() => act(r.id, declineRival)} className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-muted hover:text-ice disabled:opacity-40">
                           Decline
                         </button>
                       </ChallengeRow>
@@ -209,7 +211,7 @@ export function RivalsPanel() {
                     {outgoing.map((r) => (
                       <ChallengeRow key={r.id} row={r} me={me}>
                         <span className="text-xs text-muted">Awaiting reply…</span>
-                        <button disabled={busyId === r.id} onClick={() => act(r.id, cancelRival)} className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-muted hover:text-ice disabled:opacity-40">
+                        <button disabled={busyId === r.id || !canSignMessages} onClick={() => act(r.id, cancelRival)} className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-muted hover:text-ice disabled:opacity-40">
                           Cancel
                         </button>
                       </ChallengeRow>
@@ -224,7 +226,7 @@ export function RivalsPanel() {
                   <div className="flex flex-col gap-2">
                     {active.map((r) => (
                       <ChallengeRow key={r.id} row={r} me={me}>
-                        <button disabled={busyId === r.id} onClick={() => rematch(r)} className="rounded-md border border-volt/40 px-3 py-1.5 text-xs font-semibold text-volt hover:bg-volt/10 disabled:opacity-40">
+                        <button disabled={busyId === r.id || !canSignMessages} onClick={() => rematch(r)} className="rounded-md border border-volt/40 px-3 py-1.5 text-xs font-semibold text-volt hover:bg-volt/10 disabled:opacity-40">
                           {busyId === r.id ? '…' : '🔁 Rematch'}
                         </button>
                       </ChallengeRow>
@@ -256,7 +258,7 @@ export function RivalsPanel() {
                 <input
                   value={opponent}
                   onChange={(e) => setOpponent(e.target.value)}
-                  placeholder="Opponent wallet address (0x…)"
+                  placeholder="Opponent wallet address (G…)"
                   className="min-w-[14rem] flex-1 rounded-md border border-line bg-navy px-3 py-2 text-sm outline-none focus:border-volt"
                 />
                 <button onClick={compare} disabled={!isAddress(opponent) || loading} className="rounded-md border border-line px-4 py-2 text-sm font-semibold text-ice hover:border-volt/50 disabled:opacity-40">
@@ -264,9 +266,9 @@ export function RivalsPanel() {
                 </button>
                 <button
                   onClick={issueChallenge}
-                  disabled={!isAddress(opponent) || opponent.trim().toLowerCase() === me || challengeBusy}
+                  disabled={!isAddress(opponent) || opponent.trim() === me || challengeBusy || !canSignMessages}
                   className="btn disabled:opacity-40"
-                  title={opponent.trim().toLowerCase() === me ? 'You can’t challenge yourself' : 'Send a signed 1v1 challenge'}
+                  title={opponent.trim() === me ? 'You can’t challenge yourself' : 'Send a signed 1v1 challenge'}
                 >
                   {challengeBusy ? 'Sign in wallet…' : '⚔️ Challenge'}
                 </button>
@@ -351,11 +353,11 @@ function CompareResult({
   mine: FantasyEntry | null;
   theirs: FantasyEntry | null;
   scores: GameweekScore[];
-  address?: string;
+  address?: string | null;
   opponent: string;
 }) {
-  const scoreOf = (addr?: string) =>
-    addr ? scores.find((s) => s.userId.toLowerCase() === addr.toLowerCase())?.rawScore ?? null : null;
+  const scoreOf = (addr?: string | null) =>
+    addr ? scores.find((s) => s.userId === addr)?.rawScore ?? null : null;
   const myScore = scoreOf(address);
   const theirScore = scoreOf(opponent);
   const settled = myScore !== null && theirScore !== null;
