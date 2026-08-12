@@ -2,9 +2,11 @@
 
 **You sabi ball? Prove am.**
 
-SabiKick is a daily, skill-based football competition mini app built on [Stellar](https://stellar.org) — settling in **native USDC** with fractions-of-a-cent fees, so winners are paid instantly by [Soroban](https://developers.stellar.org/docs/build/smart-contracts) smart contracts. Players compete on football knowledge and judgement against **each other, not a bookmaker**, and onboard with a seedless **passkey smart wallet** — no seed phrase, phone-native.
+SabiKick is a daily, skill-based football competition built on [Stellar](https://stellar.org) — a **mobile-first web app today, with a native mobile app to follow** — settling in **native USDC** with fractions-of-a-cent fees, so winners are paid instantly by [Soroban](https://developers.stellar.org/docs/build/smart-contracts) smart contracts. Players compete on football knowledge and judgement against **each other, not a bookmaker**, and onboard with a seedless **passkey smart wallet** — no seed phrase, phone-native.
 
 Always free to play. No stakes, ever — prizes are sponsor-funded. Skill, no be luck.
+
+> **No install. No seed phrase. No deposit.** Open a link, tap your fingerprint (a [passkey smart wallet](https://developers.stellar.org/docs/build/apps/guestbook/overview)), and you're playing. Onboarding a first-time crypto user takes *seconds, not a tutorial* — this is Stellar's smart-wallet UX, and for SabiKick it's a **headline feature, not a workaround**. Because there's nothing to download and nothing to fund, "no install required" is a real advantage over both betting apps (download + KYC + deposit) and other crypto games (seed phrases).
 
 ---
 
