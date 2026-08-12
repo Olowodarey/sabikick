@@ -1,7 +1,5 @@
 # ⚽ SabiKick
 
-**You sabi ball? Prove am.**
-
 SabiKick is a daily, skill-based football competition built on [Stellar](https://stellar.org) — a **mobile-first web app today, with a native mobile app to follow** — settling in **native USDC** with fractions-of-a-cent fees, so winners are paid instantly by [Soroban](https://developers.stellar.org/docs/build/smart-contracts) smart contracts. Players compete on football knowledge and judgement against **each other, not a bookmaker**, and onboard with a seedless **passkey smart wallet** — no seed phrase, phone-native.
 
 Always free to play. No stakes, ever — prizes are sponsor-funded. Skill, no be luck.
