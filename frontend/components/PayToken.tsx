@@ -1,31 +1,30 @@
 'use client';
 
 import { useState } from 'react';
-import { useReadContract } from 'wagmi';
-import { STABLECOINS, usdToTokenAmount, type Stablecoin } from '@/lib/chain';
-import { ERC20_ABI } from '@/lib/tournament';
+import { STABLECOINS, usdToTokenAmount, type Stablecoin } from '@/lib/stellar/network';
+import { allowance as readAllowance } from '@/lib/stellar/token';
+import { useContractRead } from '@/lib/stellar/hooks';
 
 /**
  * Shared payment-token state for the shop cards: pick an accepted stablecoin,
  * convert a USD price (18-dec) into that token's units, and read the caller's
- * allowance for `spender`. Keeps cUSD/USDC handling identical across cards.
+ * allowance for `spender`. Keeps the USDC approve/allowance handling in one
+ * place. SabiKick settles only in native USDC on Stellar, so `STABLECOINS`
+ * currently has one entry — the picker still supports more if that changes.
  */
 export function usePayToken(
-  spender: `0x${string}`,
+  spender: string,
   usdPrice: bigint,
   owner?: string,
 ) {
   const [token, setToken] = useState<Stablecoin>(STABLECOINS[0]);
   const amount = usdToTokenAmount(usdPrice, token.decimals);
-  const { data: allowance, refetch } = useReadContract({
-    address: token.address,
-    abi: ERC20_ABI,
-    functionName: 'allowance',
-    args: owner ? [owner as `0x${string}`, spender] : undefined,
-    query: { enabled: !!owner },
-  });
-  const needsApproval =
-    amount > BigInt(0) && allowance !== undefined && (allowance as bigint) < amount;
+  const { data: allowance, refetch } = useContractRead(
+    () => readAllowance(token.address, owner!, spender),
+    [token.address, owner, spender],
+    !!owner,
+  );
+  const needsApproval = amount > BigInt(0) && allowance !== undefined && allowance < amount;
   return {
     token,
     setToken,

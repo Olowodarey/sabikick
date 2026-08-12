@@ -25,11 +25,12 @@ export interface GradedAnswer {
   correct: boolean;
 }
 
-/** Signed authorization for the on-chain submitDailyQuiz(day,deadline,sig). */
+/** Signed authorization for the on-chain submit_daily_quiz(day,deadline,sig). */
 export interface CheckInVoucher {
   day: number;
   deadline: number;
-  signature: `0x${string}`;
+  /** base64-encoded ed25519 signature bytes (the backend's `quiz_signer`). */
+  signature: string;
 }
 
 export interface QuizResult {
@@ -405,7 +406,8 @@ export interface BoostSaleStatus {
 export interface BoostGrant {
   nonce: string;
   deadline: string;
-  signature: `0x${string}`;
+  /** base64-encoded ed25519 signature bytes. */
+  signature: string;
   reason: string | null;
   createdAt: string;
 }
@@ -594,8 +596,11 @@ export interface PendingInvite {
   invitedBy: string;
 }
 
-/** Signs a message (from wagmi's signMessageAsync) — room writes are gated. */
-export type Signer = (message: string) => Promise<`0x${string}`>;
+/** Signs a message with the connected Stellar wallet (`useWallet().signMessage`)
+ *  — room/rivals/squad writes are gated on this. Returns a base64-encoded
+ *  ed25519 signature; only classic-keypair wallets (Freighter) support this
+ *  today, not passkey smart wallets — see `lib/stellar/wallet.tsx`. */
+export type Signer = (message: string) => Promise<string>;
 
 async function roomChallenge(path: string, body: unknown): Promise<string> {
   const res = await fetch(`${BASE}${path}`, {

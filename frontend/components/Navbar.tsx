@@ -3,10 +3,11 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { useAccount, useReadContract } from 'wagmi';
+import { useWallet } from '@/lib/stellar/wallet';
+import { useContractRead } from '@/lib/stellar/hooks';
+import { getUserState } from '@/lib/stellar/streakQuiz';
 import { ConnectButton } from '@/components/ConnectButton';
 import { useIsAdmin } from '@/lib/admin';
-import { STREAK_ABI, STREAK_ADDRESS } from '@/lib/contract';
 
 /** Global nav links. Add new app routes here.
  *  - `adminOnly` links only render for the backend-configured admin wallet.
@@ -126,16 +127,10 @@ export function Navbar() {
  *  taps through to the full Streak page. Hidden (renders null) during SSR / when
  *  disconnected, so there's no hydration mismatch. */
 function StreakPill({ active }: { active: boolean }) {
-  const { address, isConnected } = useAccount();
-  const { data: user } = useReadContract({
-    address: STREAK_ADDRESS,
-    abi: STREAK_ABI,
-    functionName: 'users',
-    args: address ? [address] : undefined,
-    query: { enabled: !!address },
-  });
-  if (!isConnected) return null;
-  const streak = user ? Number(user[0]) : 0;
+  const { address } = useWallet();
+  const { data: user } = useContractRead(() => getUserState(address!), [address], !!address);
+  if (!address) return null;
+  const streak = user ? Number(user.currentStreak) : 0;
 
   return (
     <Link

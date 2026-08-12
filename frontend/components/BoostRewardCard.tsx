@@ -1,12 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import {
-  useWaitForTransactionReceipt,
-  useWriteContract,
-} from 'wagmi';
-import { ACTIVE_CHAIN } from '@/lib/chain';
-import { STREAK_ABI, STREAK_ADDRESS } from '@/lib/contract';
+import { useWallet } from '@/lib/stellar/wallet';
+import { useTxState } from '@/lib/stellar/hooks';
+import { redeemBudgetBoost } from '@/lib/stellar/streakQuiz';
 import { fetchBoostGrants, type BoostGrant } from '@/lib/api';
 
 /**
@@ -22,6 +19,7 @@ export function BoostRewardCard({
   address?: string;
   onRedeemed?: () => void;
 }) {
+  const { address: wallet, signTransaction } = useWallet();
   const [grants, setGrants] = useState<BoostGrant[]>([]);
 
   const refresh = useCallback(() => {
@@ -32,8 +30,7 @@ export function BoostRewardCard({
     refresh();
   }, [refresh]);
 
-  const { writeContract, data: txHash, isPending, error } = useWriteContract();
-  const { isLoading: confirming, isSuccess } = useWaitForTransactionReceipt({ hash: txHash });
+  const { run, isPending, isSuccess, error } = useTxState();
   useEffect(() => {
     if (isSuccess) {
       refresh();
@@ -43,7 +40,6 @@ export function BoostRewardCard({
 
   if (!address || grants.length === 0) return null;
   const g = grants[0]; // redeem one at a time (contract steps +5% each)
-  const busy = isPending || confirming;
 
   return (
     <section className="rounded-xl border border-volt/40 bg-volt/10 p-4">
@@ -59,20 +55,21 @@ export function BoostRewardCard({
       </div>
       <button
         onClick={() =>
-          writeContract({
-            address: STREAK_ADDRESS,
-            abi: STREAK_ABI,
-            functionName: 'redeemBudgetBoost',
-            args: [BigInt(g.nonce), BigInt(g.deadline), g.signature],
-            chainId: ACTIVE_CHAIN.id,
-          })
+          run(() =>
+            redeemBudgetBoost(
+              { address: wallet!, signTransaction },
+              BigInt(g.nonce),
+              BigInt(g.deadline),
+              Uint8Array.from(Buffer.from(g.signature, 'base64')),
+            ),
+          )
         }
-        disabled={busy}
+        disabled={isPending || !wallet}
         className="btn btn-sm mt-3 w-full disabled:opacity-40"
       >
-        {isPending ? 'Confirm in wallet…' : confirming ? 'Redeeming…' : '🎁 Redeem free +5% boost'}
+        {isPending ? 'Confirm in wallet…' : '🎁 Redeem free +5% boost'}
       </button>
-      {error && <p className="mt-2 text-xs text-red-300">{parseErr(error)}</p>}
+      {error !== undefined && <p className="mt-2 text-xs text-red-300">{parseErr(error)}</p>}
     </section>
   );
 }
