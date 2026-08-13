@@ -100,7 +100,7 @@ export default function AboutPage() {
             <Feature icon="🔥" title="Streaks" href="/streak">Show up daily to unlock budget boosts, shields and a free Triple Captain.</Feature>
             <Feature icon="⚽" title="Fantasy" href="/fantasy">Two formats, one cross-league pool. Auto-pick or build it yourself.</Feature>
             <Feature icon="🃏" title="Chips" href="/store">One-shot boosts like Triple Captain (up to 2 a season) and Bench Boost.</Feature>
-            <Feature icon="⚔️" title="Compete" href="/compete">Battle a rival 1v1, or run a private league with your friends.</Feature>
+            <Feature icon="⚔️" title="Compete" href="/compete">Battle a rival 1v1 — play free, or stake USDC and winner takes the pot. Or run a private league with your friends.</Feature>
             <Feature icon="🎟️" title="Tournaments" href="/tournaments">Optional paid pools where players split the pot — funded by players.</Feature>
             <Feature icon="🏆" title="Leaderboards" href="/leaderboard">Monthly &amp; season boards ranked on fantasy skill, with USDC prizes.</Feature>
             <Feature icon="🎫" title="Season Pass" href="/season">Climb tiers by playing — everyone who shows up earns rewards.</Feature>
@@ -114,6 +114,7 @@ export default function AboutPage() {
             <li>You keep custody of your funds in <b className="text-ice">your own Stellar wallet</b>; winnings arrive automatically.</li>
             <li>The rules of every pool — entry fee, the small transparent platform fee (capped at 10%), and the prize split — are public and enforced on-chain.</li>
             <li><b className="text-ice">Sponsored pools</b> add prize money with no fee taken — 100% to winners — so free players can win real USDC too.</li>
+            <li><b className="text-ice">1v1 stakes</b> are optional — challenge a rival in Compete, both sides stake the same USDC amount, and the winner takes the pot.</li>
           </ul>
         </Section>
 

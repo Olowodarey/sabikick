@@ -56,6 +56,12 @@ export default function FaqPage() {
             public and enforced on-chain. Winnings land straight in your wallet; there&apos;s no
             company approval step to trust.
           </Faq>
+          <Faq q="Can I stake money on a 1v1 match?">
+            Yes. In <b className="text-ice">Compete</b>, you can challenge a rival head-to-head and
+            both sides stake the same USDC amount — the winner takes the pot. It&apos;s optional; you
+            can also battle a rival for free. Stakes are held and paid out by{' '}
+            <b className="text-ice">smart contract</b>, just like every other prize pool.
+          </Faq>
           <Faq q="What wallet do I need?">
             Any Stellar wallet works, and you keep full custody of your funds — SabiKick never
             holds your money. The app runs on <b className="text-ice">Stellar Testnet</b>.

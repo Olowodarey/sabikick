@@ -50,3 +50,5 @@ BUSINESS_MODEL.md
 SabiKick_Business_Model.docx
 *.docx
 docs/
+.vercel
+.env*
